@@ -80,7 +80,10 @@ export default function Marcaje() {
               {estadoJ && (
                 <p className={`insignia ${estadoJ.clase}`}>
                   {estadoJ.texto}
-                  {datos.jornada.minutos_retraso > 0 && ` · ${datos.jornada.minutos_retraso} min de retraso`}
+                  {datos.jornada.minutos_retraso > 0 &&
+                    (datos.jornada.estado === 'en_curso'
+                      ? ` · llegaste ${duracion(datos.jornada.minutos_retraso)} tarde`
+                      : ` · ${duracion(datos.jornada.minutos_retraso)} de retraso`)}
                 </p>
               )}
             </section>

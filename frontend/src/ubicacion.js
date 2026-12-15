@@ -1,12 +1,15 @@
 // Lee la ubicación del teléfono. Solo se llama al marcar, nunca en segundo plano.
-// En desarrollo, abrir la página con ?sim=sede simula estar en la sede (para probar).
+// Solo en desarrollo: ?sim=sede simula estar en la sede y ?sim=fuera, a unos 55 m (para probar).
 export function leerUbicacion(sede) {
-  if (
-    import.meta.env.DEV &&
-    sede &&
-    new URLSearchParams(window.location.search).get('sim') === 'sede'
-  ) {
+  const sim = import.meta.env.DEV
+    ? new URLSearchParams(window.location.search).get('sim')
+    : null
+  if (sim === 'sede' && sede) {
     return Promise.resolve({ lat: sede.lat, lng: sede.lng, accuracy: 10 })
+  }
+  // 0.0005 grados de latitud son unos 55 m al norte: fuera de la geocerca
+  if (sim === 'fuera' && sede) {
+    return Promise.resolve({ lat: sede.lat + 0.0005, lng: sede.lng, accuracy: 10 })
   }
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {

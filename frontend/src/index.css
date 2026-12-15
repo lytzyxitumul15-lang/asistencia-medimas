@@ -119,3 +119,28 @@ input:focus-visible, button:focus-visible {
 .cronologia { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .cronologia li { display: flex; gap: 14px; font-size: 17px; }
 .cronologia .hora { font-weight: 700; color: var(--azul); min-width: 52px; }
+
+/* ---------- Botones de marcaje y hoja de motivos ---------- */
+.acciones { display: flex; flex-direction: column; gap: 10px; }
+.acciones .boton { margin-top: 0; }
+.exito {
+  background: #E3F4EA; color: #1B6B46; padding: 10px 12px;
+  border-radius: 10px; margin: 0; font-weight: 600;
+}
+.fondo {
+  position: fixed; inset: 0; background: rgba(15, 34, 51, .55);
+  display: flex; align-items: flex-end; justify-content: center; z-index: 10;
+}
+.hoja {
+  width: 100%; max-width: 480px; background: #fff; border-radius: 20px 20px 0 0;
+  padding: 20px 16px 24px; display: flex; flex-direction: column; gap: 12px;
+}
+.hoja h2 { margin: 0; font-size: 22px; color: var(--azul); }
+.hoja .boton { margin-top: 0; }
+.opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opcion {
+  min-height: 56px; border: 1.5px solid var(--borde-campo); border-radius: 12px;
+  background: #fff; color: var(--azul); font: inherit; font-size: 17px;
+  font-weight: 600; cursor: pointer;
+}
+.opcion.activa { background: var(--azul); border-color: var(--azul); color: #fff; }

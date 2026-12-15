@@ -1,8 +1,8 @@
 const RADIO_TIERRA_M = 6371000;
 
 // Si el GPS reporta un error mayor a este valor, no se acepta el marcaje.
-// Es un valor provisional: se ajusta con la prueba de GPS en el local.
-const MAX_PRECISION_M = 100;
+// Medido en el local: un iPhone al aire libre da unos 7 m. Se revisa tras el piloto.
+const MAX_PRECISION_M = 40;
 
 const aRad = (grados) => (grados * Math.PI) / 180;
 

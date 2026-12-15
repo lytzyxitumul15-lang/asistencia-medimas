@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
+import AccionesMarcaje from '../componentes/AccionesMarcaje'
 import {
   ESTADOS_JORNADA, SITUACION, TIPOS, duracion, fechaLarga, hora,
 } from '../formato'
 
-// Pantalla del empleado. Parte 1: solo lectura (turno, situación y cronología).
-// Los botones para marcar se agregan en la parte 2.
+// Pantalla del empleado: turno, situación, botones para marcar y cronología.
 export default function Marcaje() {
   const { usuario, salir } = useAuth()
   const [datos, setDatos] = useState(null)
@@ -84,6 +84,8 @@ export default function Marcaje() {
                 </p>
               )}
             </section>
+
+            <AccionesMarcaje datos={datos} alMarcar={cargar} />
 
             <section className="panel">
               <p className="etiqueta">Hoy</p>

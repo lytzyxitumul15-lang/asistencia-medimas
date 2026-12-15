@@ -26,4 +26,4 @@ function validarSecuencia(ultimoTipo, tipo) {
   return { ok: false, estado_actual: estado, mensaje: mensaje(estado, tipo) };
 }
 
-module.exports = { validarSecuencia };
+module.exports = { validarSecuencia, PERMITIDOS };

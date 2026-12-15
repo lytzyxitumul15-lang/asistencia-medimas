@@ -1,0 +1,121 @@
+:root {
+  --azul: #002E52;
+  --verde: #0A6F7C;
+  --fondo: #F3F6F9;
+  --borde: #D9E2EB;
+  --borde-campo: #B9C7D4;
+  --texto: #0F2233;
+  --suave: #526577;
+  --error-fondo: #FBE3E4;
+  --error-texto: #A4262C;
+  font-family: 'Source Sans 3', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--texto);
+  background: var(--fondo);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--fondo); }
+
+.cargando { text-align: center; margin-top: 40vh; color: var(--suave); }
+
+.pantalla {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.tarjeta {
+  width: 100%;
+  max-width: 400px;
+  background: #fff;
+  border: 1px solid var(--borde);
+  border-radius: 20px;
+  padding: 28px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.logo { width: 220px; max-width: 80%; height: auto; margin: 0 auto 8px; display: block; }
+h1 { font-size: 24px; margin: 4px 0 12px; color: var(--azul); text-align: center; }
+label { font-weight: 600; font-size: 15px; margin-top: 6px; }
+
+input {
+  width: 100%;
+  height: 50px;
+  padding: 0 14px;
+  border: 1.5px solid var(--borde-campo);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 17px;
+  color: var(--texto);
+  background: #fff;
+}
+input:focus-visible, button:focus-visible {
+  outline: 3px solid var(--verde);
+  outline-offset: 2px;
+}
+
+.campo-clave { position: relative; }
+.campo-clave input { padding-right: 90px; }
+.mostrar {
+  position: absolute; right: 6px; top: 6px; height: 38px; padding: 0 12px;
+  border: 0; background: transparent; color: var(--verde);
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+
+.boton {
+  height: 52px; margin-top: 14px; border: 0; border-radius: 12px;
+  background: var(--azul); color: #fff; font: inherit; font-size: 17px;
+  font-weight: 700; cursor: pointer;
+}
+.boton:disabled { opacity: .55; cursor: not-allowed; }
+.boton.secundario { background: #fff; color: var(--azul); border: 1.5px solid var(--azul); }
+
+.error {
+  background: var(--error-fondo); color: var(--error-texto);
+  padding: 10px 12px; border-radius: 10px; margin: 8px 0 0; font-size: 15px;
+}
+.suave { color: var(--suave); line-height: 1.4; margin: 6px 0; }
+.centro { text-align: center; }
+.enlace { color: var(--verde); font-weight: 700; }
+.nota { color: var(--suave); font-size: 13.5px; text-align: center; margin: 8px 0 0; line-height: 1.35; }
+
+/* ---------- Pantalla del empleado ---------- */
+.app-movil { max-width: 480px; margin: 0 auto; min-height: 100vh; }
+.barra {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px; background: #fff; border-bottom: 1px solid var(--borde);
+}
+.barra img { height: 34px; width: auto; }
+.enlace-boton {
+  border: 0; background: transparent; color: var(--verde);
+  font: inherit; font-weight: 700; cursor: pointer; padding: 8px 4px;
+}
+.contenido { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.saludo { text-align: left; font-size: 26px; margin: 4px 0 0; }
+.panel {
+  background: #fff; border: 1px solid var(--borde); border-radius: 16px; padding: 16px;
+}
+.panel.azul { background: var(--azul); border-color: var(--azul); color: #fff; }
+.etiqueta { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.etiqueta.claro { color: #BFD3E6; }
+.grande { margin: 0; font-size: 28px; font-weight: 700; color: var(--azul); }
+.pequeno { font-size: 15px; font-weight: 400; }
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.trio strong { display: block; font-size: 22px; }
+.mini { display: block; font-size: 13px; color: #BFD3E6; }
+.insignia {
+  display: inline-block; margin: 14px 0 0; padding: 6px 12px; border-radius: 999px;
+  font-weight: 700; font-size: 15px; background: #E2EEFB; color: #174E8A;
+}
+.insignia.ok { background: #E3F4EA; color: #1B6B46; }
+.insignia.aviso { background: #FFF1D6; color: #8A5200; }
+.insignia.grave { background: #FDE6DA; color: #A63A0B; }
+.insignia.ausente { background: #FBE3E4; color: #A4262C; }
+.insignia.anticipada { background: #EEE6F8; color: #5B3A91; }
+.cronologia { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cronologia li { display: flex; gap: 14px; font-size: 17px; }
+.cronologia .hora { font-weight: 700; color: var(--azul); min-width: 52px; }

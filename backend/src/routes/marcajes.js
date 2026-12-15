@@ -2,10 +2,12 @@ const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
 const { requireAuth, requireActivo } = require('../middlewares/auth');
-const { Marcaje, MotivoSalida, Dispositivo } = require('../models');
+const { Marcaje, MotivoSalida, Dispositivo, Sede, Jornada } = require('../models');
 const {registrarMarcaje, ErrorNegocio, TIPOS,} = require('../services/marcajes');
 const { recalcularJornada } = require('../services/jornadas');
 const { hoyGuatemala } = require('../services/fechas');
+const { PERMITIDOS } = require('../services/secuencia');
+const { turnoVigente, marcajesDelDia } = require('../services/jornadas');
 
 const router = express.Router();
 router.use(requireAuth, requireActivo);
@@ -125,6 +127,54 @@ router.get('/mios', async (req, res) => {
     limit: limite,
   });
   res.json({ marcajes: filas });
+});
+
+// Resumen de hoy para la pantalla de marcaje: turno, estado de la secuencia,
+// acciones permitidas, marcajes del día y sede (para mostrar la distancia)
+router.get('/hoy', async (req, res) => {
+  const user = req.user;
+  const fecha = hoyGuatemala();
+
+  const [turno, marcajes, jornada, sede, motivos] = await Promise.all([
+    turnoVigente(user.id, fecha),
+    marcajesDelDia(user.id, fecha),
+    Jornada.findOne({ where: { usuario_id: user.id, fecha } }),
+    user.sede_id ? Sede.findByPk(user.sede_id) : null,
+    MotivoSalida.findAll({
+      where: { empresa_id: user.empresa_id, activo: true },
+      attributes: ['id', 'nombre', 'requiere_detalle'],
+      order: [['id', 'ASC']],
+      raw: true,
+    }),
+  ]);
+
+  const estado = marcajes.length ? marcajes[marcajes.length - 1].tipo : 'ninguno';
+  res.json({
+    fecha,
+    turno: turno
+      ? {
+          nombre: turno.nombre,
+          hora_entrada: String(turno.hora_entrada).slice(0, 5),
+          hora_salida: String(turno.hora_salida).slice(0, 5),
+          tolerancia_min: turno.tolerancia_min,
+        }
+      : null,
+    estado_actual: estado,
+    puede_marcar: PERMITIDOS[estado] || [],
+    marcajes: marcajes.map((m) => ({ tipo: m.tipo, hora: m.hora_efectiva })),
+    jornada: jornada
+      ? {
+          estado: jornada.estado,
+          minutos_retraso: jornada.minutos_retraso,
+          minutos_trabajados: jornada.minutos_trabajados,
+          cerrada: jornada.cerrada,
+        }
+      : null,
+    sede: sede
+      ? { nombre: sede.nombre, lat: sede.lat, lng: sede.lng, radio_m: sede.radio_m }
+      : null,
+    motivos,
+  });
 });
 
 module.exports = router;

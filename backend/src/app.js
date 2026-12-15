@@ -6,6 +6,7 @@ const authRoutes = require('./routes/auth');
 const marcajesRoutes = require('./routes/marcajes');
 const adminRoutes = require('./routes/admin');
 const jobsRoutes = require('./routes/jobs');
+const jornadasRoutes = require('./routes/jornadas');
 const path = require('path');
 
 const app = express();
@@ -29,6 +30,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/marcajes', marcajesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/jobs', jobsRoutes);
+app.use('/api/jornadas', jornadasRoutes);
 app.use('/gps', express.static(path.join(__dirname, '..', 'public', 'gps')));
 
 app.use((req, res) => {

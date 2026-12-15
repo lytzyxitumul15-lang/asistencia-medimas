@@ -13,7 +13,13 @@ const app = express();
 
 app.set('trust proxy', 1);
 app.use(helmet());
-app.use(cors());
+// CORS_ORIGINS: direcciones del frontend permitidas, separadas por coma.
+// Sin la variable (desarrollo local) se acepta cualquier origen.
+const origenes = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+app.use(cors(origenes.length ? { origin: origenes } : undefined));
 app.use(express.json({ limit: '100kb' }));
 
 app.get('/health', async (req, res) => {

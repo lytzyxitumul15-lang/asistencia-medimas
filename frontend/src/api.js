@@ -55,3 +55,28 @@ export async function api(ruta, { method = 'GET', body } = {}) {
   }
   return datos
 }
+
+// Descarga un archivo (reporte CSV o Excel) con la sesión actual
+export async function descargar(ruta, nombre) {
+  const t = token.get()
+  let res
+  try {
+    res = await fetch(`${BASE}${ruta}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} })
+  } catch {
+    throw new ApiError(0, 'No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.')
+  }
+  if (!res.ok) {
+    let datos = null
+    try { datos = await res.json() } catch { /* sin cuerpo */ }
+    if (res.status === 401) alSesionVencida()
+    throw new ApiError(res.status, datos?.error || 'No se pudo descargar el reporte')
+  }
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombre
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}

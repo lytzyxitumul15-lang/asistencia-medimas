@@ -1,0 +1,374 @@
+const express = require('express');
+const { Op } = require('sequelize');
+const { z } = require('zod');
+const { requireAuth, requireActivo, requireRol } = require('../middlewares/auth');
+const {
+  sequelize, Usuario, Sede, Turno, AsignacionTurno, Marcaje, MotivoSalida, Jornada,
+} = require('../models');
+const { registrarBitacora } = require('../services/bitacora');
+const {
+  hoyGuatemala, inicioDiaGuatemala, diaSemanaGuatemala, OFFSET_GT_MS,
+} = require('../services/fechas');
+const { resolverRango } = require('../services/rango');
+
+const router = express.Router();
+router.use(requireAuth, requireActivo, requireRol('admin'));
+
+const MIN_FUERA_ALERTA = 30; // minutos de salida temporal a partir de los cuales se avisa
+
+const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const filtrosSchema = z.object({
+  desde: fecha.optional(),
+  hasta: fecha.optional(),
+  usuario_id: z.coerce.number().int().positive().optional(),
+  sede_id: z.coerce.number().int().positive().optional(),
+});
+
+const aMinutos = (hhmm) => {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return h * 60 + m;
+};
+const horaLocal = (d) =>
+  new Date(new Date(d).getTime() - OFFSET_GT_MS).toISOString().slice(11, 16);
+
+// Listas para los selectores del panel
+router.get('/filtros', async (req, res) => {
+  const empresa_id = req.user.empresa_id;
+  const [sedes, empleados, turnos] = await Promise.all([
+    Sede.findAll({ where: { empresa_id }, attributes: ['id', 'nombre'], order: [['id', 'ASC']], raw: true }),
+    Usuario.findAll({
+      where: { empresa_id, rol: 'empleado', estado: 'activo' },
+      attributes: ['id', 'nombre', 'sede_id'],
+      order: [['nombre', 'ASC']],
+      raw: true,
+    }),
+    Turno.findAll({
+      where: { empresa_id, activo: true },
+      attributes: ['id', 'nombre', 'sede_id'],
+      order: [['id', 'ASC']],
+      raw: true,
+    }),
+  ]);
+  res.json({ fecha: hoyGuatemala(), sedes, empleados, turnos });
+});
+
+// Quién está en la sede, quién salió, quién no ha marcado, y las alertas
+router.get('/ahora', async (req, res) => {
+  const empresa_id = req.user.empresa_id;
+  const ahora = new Date();
+  const hoy = hoyGuatemala(ahora);
+  const inicio = inicioDiaGuatemala(ahora);
+  const minAhora = Math.floor((ahora.getTime() - inicio.getTime()) / 60000);
+  const dow = diaSemanaGuatemala(hoy);
+
+  const empleados = await Usuario.findAll({
+    where: { empresa_id, rol: 'empleado', estado: 'activo' },
+    attributes: ['id', 'nombre', 'sede_id'],
+    order: [['nombre', 'ASC']],
+    raw: true,
+  });
+  const ids = empleados.map((e) => e.id);
+
+  const [marcajes, asignaciones, motivos, pendientes] = await Promise.all([
+    ids.length
+      ? Marcaje.findAll({
+          where: {
+            empresa_id,
+            usuario_id: { [Op.in]: ids },
+            estado_validacion: 'valido',
+            hora_efectiva: { [Op.gte]: inicio, [Op.lt]: new Date(inicio.getTime() + 86400000) },
+          },
+          attributes: ['usuario_id', 'tipo', 'hora_efectiva', 'motivo_id'],
+          order: [['hora_efectiva', 'ASC'], ['id', 'ASC']],
+          raw: true,
+        })
+      : [],
+    ids.length
+      ? AsignacionTurno.findAll({
+          where: {
+            usuario_id: { [Op.in]: ids },
+            vigente_desde: { [Op.lte]: hoy },
+            [Op.or]: [{ vigente_hasta: null }, { vigente_hasta: { [Op.gte]: hoy } }],
+          },
+          include: [{ model: Turno, where: { activo: true }, required: true }],
+          order: [['vigente_desde', 'DESC'], ['id', 'DESC']],
+        })
+      : [],
+    MotivoSalida.findAll({ where: { empresa_id }, attributes: ['id', 'nombre'], raw: true }),
+    Usuario.count({ where: { empresa_id, estado: 'pendiente' } }),
+  ]);
+
+  const nombreMotivo = new Map(motivos.map((m) => [m.id, m.nombre]));
+  const turnoDe = new Map();
+  for (const a of asignaciones) {
+    if (!turnoDe.has(a.usuario_id)) turnoDe.set(a.usuario_id, a.Turno);
+  }
+  const marcajesDe = new Map();
+  for (const m of marcajes) {
+    if (!marcajesDe.has(m.usuario_id)) marcajesDe.set(m.usuario_id, []);
+    marcajesDe.get(m.usuario_id).push(m);
+  }
+
+  const lista = [];
+  const alertas = [];
+
+  for (const e of empleados) {
+    const ms = marcajesDe.get(e.id) || [];
+    const turno = turnoDe.get(e.id) || null;
+    const trabajaHoy = turno && turno.dias_semana.includes(dow);
+    const base = { usuario_id: e.id, nombre: e.nombre };
+
+    if (ms.length) {
+      const ultimo = ms[ms.length - 1];
+      const entrada = ms.find((m) => m.tipo === 'entrada');
+      if (ultimo.tipo === 'salida_temporal') {
+        const min = Math.floor((ahora - new Date(ultimo.hora_efectiva)) / 60000);
+        const motivo = nombreMotivo.get(ultimo.motivo_id) || 'otro';
+        lista.push({ ...base, estado: 'fuera', motivo, minutos: min });
+        if (min >= MIN_FUERA_ALERTA) {
+          alertas.push({
+            nivel: 'aviso',
+            texto: `${e.nombre} lleva ${min} min fuera por “${motivo}”.`,
+          });
+        }
+      } else if (ultimo.tipo === 'salida') {
+        lista.push({ ...base, estado: 'salio', hora: horaLocal(ultimo.hora_efectiva) });
+      } else {
+        lista.push({
+          ...base,
+          estado: 'en_sede',
+          desde: entrada ? horaLocal(entrada.hora_efectiva) : horaLocal(ultimo.hora_efectiva),
+        });
+      }
+    } else if (trabajaHoy) {
+      const inicioTurno = aMinutos(turno.hora_entrada);
+      if (minAhora >= inicioTurno) {
+        lista.push({ ...base, estado: 'sin_marcar', turno: String(turno.hora_entrada).slice(0, 5) });
+        if (minAhora >= inicioTurno + turno.tolerancia_min) {
+          alertas.push({
+            nivel: 'urgente',
+            texto: `${e.nombre} no ha marcado entrada. Su turno empezó a las ${String(turno.hora_entrada).slice(0, 5)}.`,
+          });
+        }
+      } else {
+        lista.push({ ...base, estado: 'por_llegar', turno: String(turno.hora_entrada).slice(0, 5) });
+      }
+    }
+  }
+
+  if (pendientes > 0) {
+    alertas.push({
+      nivel: 'info',
+      texto: pendientes === 1
+        ? '1 cuenta espera tu aprobación.'
+        : `${pendientes} cuentas esperan tu aprobación.`,
+      accion: 'cuentas',
+    });
+  }
+  const orden = { urgente: 0, aviso: 1, info: 2 };
+  alertas.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
+
+  const cuenta = (estado) => lista.filter((x) => x.estado === estado).length;
+  res.json({
+    fecha: hoy,
+    hora: horaLocal(ahora),
+    empleados: lista,
+    conteos: {
+      en_sede: cuenta('en_sede'),
+      fuera: cuenta('fuera'),
+      sin_marcar: cuenta('sin_marcar'),
+    },
+    alertas,
+    cuentas_pendientes: pendientes,
+  });
+});
+
+const EVALUABLES = ['a_tiempo', 'tardanza', 'tardanza_grave', 'salida_anticipada', 'ausente', 'incompleto'];
+
+function dondeJornadas(req, r, f) {
+  return {
+    where: {
+      empresa_id: req.user.empresa_id,
+      fecha: { [Op.between]: [r.desde, r.hasta] },
+      ...(f.usuario_id ? { usuario_id: f.usuario_id } : {}),
+    },
+    include: [{
+      model: Usuario,
+      attributes: ['id', 'nombre', 'email', 'sede_id'],
+      required: true,
+      ...(f.sede_id ? { where: { sede_id: f.sede_id } } : {}),
+    }],
+  };
+}
+
+// Indicadores y puntualidad por empleado en un periodo
+router.get('/resumen', async (req, res) => {
+  const parsed = filtrosSchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: 'Parámetros inválidos' });
+  const f = parsed.data;
+  const r = resolverRango(f.desde, f.hasta, 366);
+  if (r.error) return res.status(400).json({ error: r.error });
+
+  const filas = await Jornada.findAll({
+    ...dondeJornadas(req, r, f),
+    attributes: [
+      'usuario_id', 'fecha', 'estado', 'minutos_retraso', 'minutos_trabajados',
+    ],
+  });
+
+  const porEstado = {};
+  const porEmp = new Map();
+  let trabajados = 0;
+  for (const j of filas) {
+    porEstado[j.estado] = (porEstado[j.estado] || 0) + 1;
+    trabajados += j.minutos_trabajados || 0;
+    if (!porEmp.has(j.usuario_id)) {
+      porEmp.set(j.usuario_id, {
+        usuario_id: j.usuario_id,
+        nombre: j.Usuario.nombre,
+        jornadas: 0, a_tiempo: 0, tardanzas: 0, ausentes: 0,
+        minutos_trabajados: 0, minutos_retraso: 0,
+      });
+    }
+    const e = porEmp.get(j.usuario_id);
+    e.minutos_trabajados += j.minutos_trabajados || 0;
+    e.minutos_retraso += j.minutos_retraso || 0;
+    if (EVALUABLES.includes(j.estado)) e.jornadas += 1;
+    if (j.estado === 'a_tiempo') e.a_tiempo += 1;
+    if (j.estado === 'tardanza' || j.estado === 'tardanza_grave') e.tardanzas += 1;
+    if (j.estado === 'ausente') e.ausentes += 1;
+  }
+
+  const empleados = [...porEmp.values()]
+    .map((e) => ({
+      ...e,
+      porcentaje: e.jornadas ? Math.round((e.a_tiempo / e.jornadas) * 100) : null,
+    }))
+    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
+
+  const evaluadas = EVALUABLES.reduce((s, k) => s + (porEstado[k] || 0), 0);
+  res.json({
+    desde: r.desde,
+    hasta: r.hasta,
+    kpis: {
+      jornadas: evaluadas,
+      puntualidad: evaluadas ? Math.round(((porEstado.a_tiempo || 0) / evaluadas) * 100) : null,
+      tardanzas: (porEstado.tardanza || 0) + (porEstado.tardanza_grave || 0),
+      ausencias: porEstado.ausente || 0,
+      minutos_trabajados: trabajados,
+    },
+    por_estado: porEstado,
+    empleados,
+  });
+});
+
+const ETIQUETAS = {
+  a_tiempo: 'A tiempo',
+  tardanza: 'Tardanza',
+  tardanza_grave: 'Tardanza grave',
+  salida_anticipada: 'Salida anticipada',
+  ausente: 'Ausente',
+  incompleto: 'Incompleto',
+  pendiente: 'Pendiente',
+  en_curso: 'En curso',
+  libre: 'Horario libre',
+  sin_actividad: 'Sin actividad',
+  no_laborable: 'No laborable',
+};
+
+const COLUMNAS = [
+  ['Fecha', 14], ['Empleado', 28], ['Correo', 32], ['Estado', 18], ['Entrada', 10],
+  ['Salida', 10], ['Retraso (min)', 14], ['Salida anticipada (min)', 22],
+  ['Fuera (min)', 12], ['Trabajado (min)', 16], ['Jornada cerrada', 16],
+];
+
+const SEP_CSV = ';';
+
+function csvCelda(v) {
+  const s = v == null ? '' : String(v);
+  // Evita que Excel ejecute fórmulas si un nombre empieza con = + - @
+  const seguro = /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return /[";,\r\n]/.test(seguro) ? `"${seguro.replace(/"/g, '""')}"` : seguro;
+}
+
+const exportarSchema = filtrosSchema.extend({ formato: z.enum(['csv', 'xlsx']).default('csv') });
+
+// Descarga del reporte de jornadas en CSV o Excel
+router.get('/exportar', async (req, res) => {
+  const parsed = exportarSchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: 'Parámetros inválidos' });
+  const f = parsed.data;
+  const r = resolverRango(f.desde, f.hasta, 366);
+  if (r.error) return res.status(400).json({ error: r.error });
+
+  const filas = await Jornada.findAll({
+    ...dondeJornadas(req, r, f),
+    attributes: [
+      'fecha', 'estado', 'hora_entrada', 'hora_salida', 'minutos_retraso',
+      'minutos_salida_anticipada', 'minutos_fuera', 'minutos_trabajados', 'cerrada',
+    ],
+    order: [['fecha', 'ASC'], [Usuario, 'nombre', 'ASC']],
+    limit: 20000,
+  });
+
+  const datos = filas.map((j) => [
+    j.fecha,
+    j.Usuario.nombre,
+    j.Usuario.email,
+    ETIQUETAS[j.estado] || j.estado,
+    j.hora_entrada ? horaLocal(j.hora_entrada) : '',
+    j.hora_salida ? horaLocal(j.hora_salida) : '',
+    j.minutos_retraso,
+    j.minutos_salida_anticipada,
+    j.minutos_fuera,
+    j.minutos_trabajados ?? '',
+    j.cerrada ? 'Sí' : 'No',
+  ]);
+
+  // Queda constancia en la bitácora de quién descargó qué
+  await sequelize.transaction((t) =>
+    registrarBitacora(
+      {
+        empresa_id: req.user.empresa_id,
+        actor_id: req.user.id,
+        accion: 'reporte_exportado',
+        entidad: 'jornadas',
+        detalle: { ...r, formato: f.formato, usuario_id: f.usuario_id ?? null, sede_id: f.sede_id ?? null, filas: datos.length },
+        ip: req.ip,
+      },
+      { transaction: t }
+    )
+  );
+
+  const nombre = `jornadas_${r.desde}_a_${r.hasta}`;
+
+  if (f.formato === 'csv') {
+    const lineas = [COLUMNAS.map((c) => csvCelda(c[0])).join(SEP_CSV)];
+    for (const fila of datos) lineas.push(fila.map(csvCelda).join(SEP_CSV));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${nombre}.csv"`);
+    // BOM para que Excel respete las tildes. El separador es ";" porque es el que usa
+    // Excel en espanol; para otros programas esta el formato .xlsx.
+    return res.send('\ufeff' + lineas.join('\r\n') + '\r\n');
+  }
+
+  const ExcelJS = require('exceljs');
+  const libro = new ExcelJS.Workbook();
+  libro.creator = 'Medi+Más Asistencia';
+  const hoja = libro.addWorksheet('Jornadas');
+  hoja.columns = COLUMNAS.map(([header, width]) => ({ header, width }));
+  hoja.addRows(datos);
+  hoja.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  hoja.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF002E52' } };
+  hoja.views = [{ state: 'frozen', ySplit: 1 }];
+  hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: COLUMNAS.length } };
+  const buffer = await libro.xlsx.writeBuffer();
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
+  res.setHeader('Content-Disposition', `attachment; filename="${nombre}.xlsx"`);
+  res.send(Buffer.from(buffer));
+});
+
+module.exports = router;

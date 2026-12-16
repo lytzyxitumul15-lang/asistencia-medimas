@@ -48,3 +48,25 @@ export const SITUACION = {
   salida_temporal: 'Estás en una salida temporal',
   salida: 'Jornada cerrada',
 }
+
+export const iniciales = (nombre) =>
+  nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('')
+
+export const fechaCorta = (aaaammdd) => {
+  const [y, m, d] = aaaammdd.split('-').map(Number)
+  const t = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('es-GT', {
+    timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short',
+  })
+  return t.replace('.', '')
+}
+
+export const saludo = (hhmm) => {
+  const h = Number(hhmm.slice(0, 2))
+  return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'
+}
+
+export const horas = (min) => {
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return `${h} h ${m} min`
+}

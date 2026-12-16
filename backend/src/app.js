@@ -7,6 +7,7 @@ const marcajesRoutes = require('./routes/marcajes');
 const adminRoutes = require('./routes/admin');
 const jobsRoutes = require('./routes/jobs');
 const jornadasRoutes = require('./routes/jornadas');
+const panelRoutes = require('./routes/panel');
 const path = require('path');
 
 const app = express();
@@ -19,7 +20,10 @@ const origenes = (process.env.CORS_ORIGINS || '')
   .split(',')
   .map((o) => o.trim().replace(/\/$/, ''))
   .filter(Boolean);
-app.use(cors(origenes.length ? { origin: origenes } : undefined));
+app.use(cors({
+  ...(origenes.length ? { origin: origenes } : {}),
+  exposedHeaders: ['Content-Disposition'],
+}));
 app.use(express.json({ limit: '100kb' }));
 
 app.get('/health', async (req, res) => {
@@ -37,6 +41,7 @@ app.use('/api/marcajes', marcajesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/jobs', jobsRoutes);
 app.use('/api/jornadas', jornadasRoutes);
+app.use('/api/panel', panelRoutes);
 app.use('/gps', express.static(path.join(__dirname, '..', 'public', 'gps')));
 
 app.use((req, res) => {

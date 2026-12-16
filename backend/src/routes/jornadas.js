@@ -66,13 +66,14 @@ const adminSchema = z.object({
   desde: fecha.optional(),
   hasta: fecha.optional(),
   usuario_id: z.coerce.number().int().positive().optional(),
+  sede_id: z.coerce.number().int().positive().optional(),
   estado: z.enum(ESTADOS).optional(),
 });
 
 router.get('/', requireRol('admin'), async (req, res) => {
   const parsed = adminSchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: 'Parámetros inválidos' });
-  const { usuario_id, estado } = parsed.data;
+  const { usuario_id, sede_id, estado } = parsed.data;
   const r = resolverRango(parsed.data.desde, parsed.data.hasta, 366);
   if (r.error) return res.status(400).json({ error: r.error });
 
@@ -85,7 +86,12 @@ router.get('/', requireRol('admin'), async (req, res) => {
       ...(estado ? { estado } : {}),
     },
     attributes: ['usuario_id', ...ATRIBUTOS],
-    include: [{ model: Usuario, attributes: ['nombre', 'email'] }],
+    include: [{
+      model: Usuario,
+      attributes: ['nombre', 'email'],
+      required: true,
+      ...(sede_id ? { where: { sede_id } } : {}),
+    }],
     order: [['fecha', 'DESC'], ['usuario_id', 'ASC']],
     limit: 2000,
   });

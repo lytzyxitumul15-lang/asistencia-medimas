@@ -1,0 +1,33 @@
+.sol { display: flex; flex-direction: column; gap: 12px; }
+.sol h2 { font-size: 20px; margin: 0; color: var(--azul); }
+.sol-form, .sol-item { background: #fff; border: 1px solid var(--borde); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.sol-form label { margin-top: 8px; }
+.sol-form select, .sol-form textarea, .sol-form input[type="date"], .sol-form input[type="time"] {
+  width: 100%; font: inherit; font-size: 16px; color: var(--texto); background: #fff;
+  border: 1.5px solid var(--borde-campo); border-radius: 12px; padding: 0 12px; height: 48px;
+}
+.sol-form textarea { height: auto; min-height: 76px; padding: 10px 12px; resize: vertical; }
+.sol-form input[type="file"] { height: auto; border: 0; padding: 4px 0; font-size: 15px; }
+.sol-form input[type="radio"], .sol-form input[type="checkbox"] { width: auto; height: auto; margin-right: 8px; }
+.sol-opcion { font-weight: 500; display: flex; align-items: center; margin-top: 4px; }
+.sol-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sol-ayuda { color: var(--suave); font-size: 14px; margin: 2px 0 0; line-height: 1.35; }
+.sol-acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.sol-btn { font: inherit; font-size: 15px; font-weight: 600; border-radius: 10px; padding: 10px 16px; min-height: 42px; cursor: pointer; background: var(--azul); color: #fff; border: 1.5px solid var(--azul); }
+.sol-btn.linea { background: #fff; color: var(--azul); }
+.sol-btn.peligro { background: #A4262C; border-color: #A4262C; }
+.sol-btn:disabled { opacity: .55; cursor: not-allowed; }
+.sol-item .cabecera { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+.sol-item .tipo { font-weight: 700; }
+.sol-item p { margin: 2px 0; }
+.sol-estado { border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.sol-estado.ok { background: #E3F4EA; color: #1B6B46; }
+.sol-estado.aviso { background: #FFF1D6; color: #8A5200; }
+.sol-estado.rojo { background: #FBE3E4; color: #A4262C; }
+.sol-estado.gris { background: #EEF2F6; color: #526577; }
+.sol-marca { display: inline-block; background: #EEE6F8; color: #5B3A91; border-radius: 999px; padding: 2px 9px; font-size: 12.5px; font-weight: 700; margin-left: 6px; }
+.sol-adjunto { background: none; border: 0; padding: 0; color: var(--verde); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; text-align: left; }
+.sol-pestanas { display: flex; gap: 8px; flex-wrap: wrap; }
+.sol-pestanas button { font: inherit; font-weight: 600; border: 1.5px solid var(--borde-campo); background: #fff; color: var(--azul); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.sol-pestanas button.activa { background: var(--azul); color: #fff; border-color: var(--azul); }
+.sol-volver { align-self: flex-start; background: none; border: 0; color: var(--verde); font: inherit; font-weight: 700; cursor: pointer; padding: 4px 0; }

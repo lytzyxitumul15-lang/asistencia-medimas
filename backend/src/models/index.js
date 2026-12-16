@@ -10,6 +10,8 @@ const AsignacionTurno = require('./asignacionTurno')(sequelize);
 const Marcaje = require('./marcaje')(sequelize);
 const Bitacora = require('./bitacora')(sequelize);
 const Jornada = require('./jornada')(sequelize);
+const Solicitud = require('./solicitud')(sequelize);
+const SolicitudAdjunto = require('./solicitudAdjunto')(sequelize);
 
 Empresa.hasMany(Sede, { foreignKey: 'empresa_id' });
 Sede.belongsTo(Empresa, { foreignKey: 'empresa_id' });
@@ -48,6 +50,14 @@ Jornada.belongsTo(Usuario, { foreignKey: 'usuario_id' });
 Turno.hasMany(Jornada, { foreignKey: 'turno_id' });
 Jornada.belongsTo(Turno, { foreignKey: 'turno_id' });
 
+Usuario.hasMany(Solicitud, { foreignKey: 'usuario_id', as: 'solicitudes' });
+Solicitud.belongsTo(Usuario, { foreignKey: 'usuario_id', as: 'empleado' });
+Solicitud.belongsTo(Usuario, { foreignKey: 'con_usuario_id', as: 'companero' });
+Solicitud.belongsTo(Usuario, { foreignKey: 'resuelta_por', as: 'resolutor' });
+Solicitud.belongsTo(Turno, { foreignKey: 'turno_id', as: 'turno' });
+Solicitud.hasMany(SolicitudAdjunto, { foreignKey: 'solicitud_id', as: 'adjuntos' });
+SolicitudAdjunto.belongsTo(Solicitud, { foreignKey: 'solicitud_id' });
+
 module.exports = {
   sequelize,
   Empresa,
@@ -60,4 +70,6 @@ module.exports = {
   Marcaje,
   Bitacora,
   Jornada,
+  Solicitud,
+  SolicitudAdjunto,
 };

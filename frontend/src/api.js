@@ -80,3 +80,25 @@ export async function descargar(ruta, nombre) {
   a.remove()
   URL.revokeObjectURL(url)
 }
+
+// Abre un documento (foto o PDF) en otra pestaña, con la sesión actual
+export async function abrirArchivo(ruta) {
+  const ventana = window.open('', '_blank') // se abre ya, para que el navegador no lo bloquee
+  const t = token.get()
+  try {
+    const res = await fetch(`${BASE}${ruta}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} })
+    if (!res.ok) {
+      let datos = null
+      try { datos = await res.json() } catch { /* sin cuerpo */ }
+      throw new ApiError(res.status, datos?.error || 'No se pudo abrir el documento')
+    }
+    const url = URL.createObjectURL(await res.blob())
+    if (ventana) ventana.location.href = url
+    else window.location.href = url
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000)
+  } catch (e) {
+    if (ventana) ventana.close()
+    if (e instanceof ApiError) throw e
+    throw new ApiError(0, 'No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.')
+  }
+}

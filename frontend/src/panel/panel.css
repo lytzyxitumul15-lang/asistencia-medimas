@@ -1,7 +1,7 @@
-.panel { min-height: 100vh; }
-.panel h1 { text-align: left; margin: 0; font-size: 26px; }
-.panel h2 { font-size: 17px; margin: 0 0 10px; color: var(--azul); }
-.panel .error { margin: 8px 0; }
+.panel-raiz { min-height: 100vh; }
+.panel-raiz h1 { text-align: left; margin: 0; font-size: 26px; }
+.panel-raiz h2 { font-size: 17px; margin: 0 0 10px; color: var(--azul); }
+.panel-raiz .error { margin: 8px 0; }
 
 /* Menú lateral */
 .panel-menu {
@@ -130,7 +130,7 @@
   .panel-velo { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.4); border: 0; z-index: 25; }
   .panel-contenido { margin-left: 0; padding: 18px 14px 40px; }
   .dos-columnas { grid-template-columns: 1fr; }
-  .panel h1 { font-size: 22px; }
+  .panel-raiz h1 { font-size: 22px; }
   .fila-export .btn-lleno, .fila-export .btn-linea { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .panel-menu { transition: none; } }

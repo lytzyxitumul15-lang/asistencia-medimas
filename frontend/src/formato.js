@@ -39,6 +39,10 @@ export const ESTADOS_JORNADA = {
   libre: { texto: 'Horario libre', clase: 'curso' },
   sin_actividad: { texto: 'Sin actividad', clase: 'curso' },
   no_laborable: { texto: 'Día no laborable', clase: 'curso' },
+  permiso: { texto: 'Permiso', clase: 'ok' },
+  vacaciones: { texto: 'Vacaciones', clase: 'ok' },
+  comision: { texto: 'Comisión de trabajo', clase: 'ok' },
+  descanso: { texto: 'Día de descanso', clase: 'curso' },
 }
 
 export const SITUACION = {

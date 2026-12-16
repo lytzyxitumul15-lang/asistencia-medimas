@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import AccionesMarcaje from '../componentes/AccionesMarcaje'
+import Solicitudes from '../solicitudes/Solicitudes'
 import {
   ESTADOS_JORNADA, SITUACION, TIPOS, duracion, fechaLarga, hora,
 } from '../formato'
@@ -11,6 +12,7 @@ export default function Marcaje() {
   const { usuario, salir } = useAuth()
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
+  const [pantalla, setPantalla] = useState('inicio')
 
   const cargar = useCallback(async () => {
     try {
@@ -39,6 +41,9 @@ export default function Marcaje() {
         <button className="enlace-boton" onClick={salir}>Cerrar sesión</button>
       </header>
 
+      {pantalla === 'solicitudes' ? (
+        <Solicitudes alVolver={() => setPantalla('inicio')} />
+      ) : (
       <main className="contenido">
         <h1 className="saludo">Hola, {primerNombre}</h1>
         {datos && <p className="suave">{fechaLarga(datos.fecha)}</p>}
@@ -105,9 +110,14 @@ export default function Marcaje() {
                 </ol>
               )}
             </section>
+
+            <button type="button" className="boton secundario" onClick={() => setPantalla('solicitudes')}>
+              Permisos y cambios
+            </button>
           </>
         )}
       </main>
+      )}
     </div>
   )
 }

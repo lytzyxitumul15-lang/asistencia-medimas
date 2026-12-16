@@ -17,11 +17,12 @@ const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const ESTADOS = [
   'a_tiempo', 'tardanza', 'tardanza_grave', 'salida_anticipada', 'ausente',
   'incompleto', 'pendiente', 'en_curso', 'libre', 'sin_actividad', 'no_laborable',
+  'permiso', 'comision', 'descanso', 'vacaciones',
 ];
 
 const ATRIBUTOS = [
   'fecha', 'estado', 'hora_entrada', 'hora_salida', 'minutos_retraso',
-  'minutos_salida_anticipada', 'minutos_fuera', 'minutos_trabajados',
+  'minutos_salida_anticipada', 'minutos_fuera', 'minutos_comision', 'minutos_trabajados',
   'cerrada', 'turno_id',
 ];
 

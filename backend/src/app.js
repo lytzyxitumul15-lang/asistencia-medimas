@@ -8,6 +8,7 @@ const adminRoutes = require('./routes/admin');
 const jobsRoutes = require('./routes/jobs');
 const jornadasRoutes = require('./routes/jornadas');
 const panelRoutes = require('./routes/panel');
+const solicitudesRoutes = require('./routes/solicitudes');
 const path = require('path');
 
 const app = express();
@@ -24,7 +25,10 @@ app.use(cors({
   ...(origenes.length ? { origin: origenes } : {}),
   exposedHeaders: ['Content-Disposition'],
 }));
-app.use(express.json({ limit: '100kb' }));
+// Las solicitudes pueden traer un documento adjunto: su propio límite se aplica en la ruta, ya autenticada
+app.use((req, res, next) =>
+  req.path.startsWith('/api/solicitudes') ? next() : express.json({ limit: '100kb' })(req, res, next)
+);
 
 app.get('/health', async (req, res) => {
   try {
@@ -42,6 +46,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/jobs', jobsRoutes);
 app.use('/api/jornadas', jornadasRoutes);
 app.use('/api/panel', panelRoutes);
+app.use('/api/solicitudes', solicitudesRoutes);
 app.use('/gps', express.static(path.join(__dirname, '..', 'public', 'gps')));
 
 app.use((req, res) => {

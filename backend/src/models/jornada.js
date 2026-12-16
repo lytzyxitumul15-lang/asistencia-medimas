@@ -15,6 +15,7 @@ module.exports = (sequelize) =>
       minutos_retraso: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
       minutos_salida_anticipada: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
       minutos_fuera: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      minutos_comision: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
       minutos_trabajados: { type: DataTypes.INTEGER, allowNull: true },
       cerrada: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       calculada_en: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },

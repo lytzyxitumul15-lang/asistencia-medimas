@@ -122,3 +122,84 @@ test('conversión de horas locales de Guatemala y día de la semana', () => {
   assert.strictEqual(diaSemanaGuatemala('2026-11-08'), 7);
   assert.strictEqual(diaSemanaGuatemala('2026-11-09'), 1);
 });
+// --- Solicitudes aprobadas: permiso, comisión y descanso ---
+
+test('permiso de día completo sin marcajes: permiso, no ausente', () => {
+  const r = calc([], { permiso: { completo: true } });
+  assert.strictEqual(r.estado, 'permiso');
+});
+
+test('sin permiso el mismo día es ausente', () => {
+  assert.strictEqual(calc([]).estado, 'ausente');
+});
+
+test('permiso parcial al inicio: la tolerancia corre desde el fin del permiso', () => {
+  const permiso = { completo: false, hora_desde: '08:00', hora_hasta: '10:00' };
+  const r = calc([m('entrada', '10:05'), m('salida', '17:00')], { permiso });
+  assert.strictEqual(r.estado, 'a_tiempo');
+  assert.strictEqual(r.minutos_retraso, 0);
+});
+
+test('permiso parcial al inicio: llegar 15 min después de su fin es tardanza', () => {
+  const permiso = { completo: false, hora_desde: '08:00', hora_hasta: '10:00' };
+  const r = calc([m('entrada', '10:15'), m('salida', '17:00')], { permiso });
+  assert.strictEqual(r.estado, 'tardanza');
+  assert.strictEqual(r.minutos_retraso, 15);
+});
+
+test('permiso parcial al final: salir al inicio del permiso no es salida anticipada', () => {
+  const permiso = { completo: false, hora_desde: '15:00', hora_hasta: '17:00' };
+  const r = calc([m('entrada', '08:00'), m('salida', '15:00')], { permiso });
+  assert.strictEqual(r.estado, 'a_tiempo');
+  assert.strictEqual(r.minutos_salida_anticipada, 0);
+});
+
+test('permiso parcial sin ningún marcaje sigue siendo ausente', () => {
+  const permiso = { completo: false, hora_desde: '08:00', hora_hasta: '10:00' };
+  assert.strictEqual(calc([], { permiso }).estado, 'ausente');
+});
+
+test('comisión de trabajo: llega a las 9:40 y no cuenta retraso, solo minutos de comisión', () => {
+  const r = calc([m('entrada', '09:40'), m('salida', '17:00')], { comision: true });
+  assert.strictEqual(r.estado, 'a_tiempo');
+  assert.strictEqual(r.minutos_retraso, 0);
+  assert.strictEqual(r.minutos_comision, 100);
+});
+
+test('comisión de trabajo sin marcajes: estado comision', () => {
+  assert.strictEqual(calc([], { comision: true }).estado, 'comision');
+});
+
+test('sin comisión, la misma llegada es tardanza grave y no hay minutos de comisión', () => {
+  const r = calc([m('entrada', '09:40'), m('salida', '17:00')]);
+  assert.strictEqual(r.estado, 'tardanza_grave');
+  assert.strictEqual(r.minutos_comision, 0);
+});
+
+test('día de descanso compensatorio sin marcajes: descanso, no ausente', () => {
+  assert.strictEqual(calc([], { descanso: true }).estado, 'descanso');
+});
+
+test('el permiso de día completo tiene prioridad sobre la comisión y el descanso', () => {
+  const r = calc([], { permiso: { completo: true }, comision: true, descanso: true });
+  assert.strictEqual(r.estado, 'permiso');
+});
+
+test('si marca en un día de permiso, se calcula como un día normal', () => {
+  const r = calc([m('entrada', '08:00'), m('salida', '17:00')], { permiso: { completo: true } });
+  assert.strictEqual(r.estado, 'a_tiempo');
+});
+
+test('un permiso que cubre un fin de semana no convierte el sábado en permiso', () => {
+  const sabado = '2026-11-07';
+  const r = calcularJornada({
+    fecha: sabado, turno, marcajes: [], cerrada: true, permiso: { completo: true },
+  });
+  assert.strictEqual(r.estado, 'no_laborable');
+});
+
+test('vacaciones sin marcajes: estado vacaciones; con marcajes se calcula normal', () => {
+  assert.strictEqual(calc([], { permiso: { completo: true, vacaciones: true } }).estado, 'vacaciones');
+  const r = calc([m('entrada', '08:00'), m('salida', '17:00')], { permiso: { completo: true, vacaciones: true } });
+  assert.strictEqual(r.estado, 'a_tiempo');
+});

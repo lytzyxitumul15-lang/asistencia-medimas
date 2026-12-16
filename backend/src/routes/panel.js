@@ -3,7 +3,7 @@ const { Op } = require('sequelize');
 const { z } = require('zod');
 const { requireAuth, requireActivo, requireRol } = require('../middlewares/auth');
 const {
-  sequelize, Usuario, Sede, Turno, AsignacionTurno, Marcaje, MotivoSalida, Jornada,
+  sequelize, Usuario, Sede, Turno, AsignacionTurno, Marcaje, MotivoSalida, Jornada, Solicitud,
 } = require('../models');
 const { registrarBitacora } = require('../services/bitacora');
 const {
@@ -69,7 +69,7 @@ router.get('/ahora', async (req, res) => {
   });
   const ids = empleados.map((e) => e.id);
 
-  const [marcajes, asignaciones, motivos, pendientes] = await Promise.all([
+  const [marcajes, asignaciones, motivos, pendientes, solicitudesPend, justificadas] = await Promise.all([
     ids.length
       ? Marcaje.findAll({
           where: {
@@ -96,7 +96,31 @@ router.get('/ahora', async (req, res) => {
       : [],
     MotivoSalida.findAll({ where: { empresa_id }, attributes: ['id', 'nombre'], raw: true }),
     Usuario.count({ where: { empresa_id, estado: 'pendiente' } }),
+    Solicitud.count({ where: { empresa_id, estado: 'pendiente' } }),
+    ids.length
+      ? Solicitud.findAll({
+          where: {
+            empresa_id,
+            estado: 'aprobada',
+            usuario_id: { [Op.in]: ids },
+            tipo: { [Op.in]: ['permiso', 'vacaciones', 'comision', 'cambio_dia'] },
+            [Op.or]: [
+              { tipo: { [Op.in]: ['permiso', 'vacaciones', 'comision'] }, fecha_desde: { [Op.lte]: hoy }, fecha_hasta: { [Op.gte]: hoy } },
+              { tipo: 'cambio_dia', fecha_descanso: hoy },
+            ],
+          },
+          attributes: ['usuario_id', 'tipo', 'hora_desde'],
+          raw: true,
+        })
+      : [],
   ]);
+
+  // Quien tiene permiso de día completo, comisión o descanso hoy no cuenta como "sin marcar"
+  const justificadoDe = new Map();
+  for (const j of justificadas) {
+    if (j.tipo === 'permiso' && j.hora_desde) continue; // el permiso parcial no justifica todo el día
+    justificadoDe.set(j.usuario_id, j.tipo);
+  }
 
   const nombreMotivo = new Map(motivos.map((m) => [m.id, m.nombre]));
   const turnoDe = new Map();
@@ -140,6 +164,8 @@ router.get('/ahora', async (req, res) => {
           desde: entrada ? horaLocal(entrada.hora_efectiva) : horaLocal(ultimo.hora_efectiva),
         });
       }
+    } else if (justificadoDe.has(e.id)) {
+      lista.push({ ...base, estado: 'justificado', tipo: justificadoDe.get(e.id) });
     } else if (trabajaHoy) {
       const inicioTurno = aMinutos(turno.hora_entrada);
       if (minAhora >= inicioTurno) {
@@ -165,6 +191,15 @@ router.get('/ahora', async (req, res) => {
       accion: 'cuentas',
     });
   }
+  if (solicitudesPend > 0) {
+    alertas.push({
+      nivel: 'info',
+      texto: solicitudesPend === 1
+        ? '1 solicitud espera tu aprobación.'
+        : `${solicitudesPend} solicitudes esperan tu aprobación.`,
+      accion: 'permisos',
+    });
+  }
   const orden = { urgente: 0, aviso: 1, info: 2 };
   alertas.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
 
@@ -180,6 +215,7 @@ router.get('/ahora', async (req, res) => {
     },
     alertas,
     cuentas_pendientes: pendientes,
+    solicitudes_pendientes: solicitudesPend,
   });
 });
 
@@ -274,12 +310,16 @@ const ETIQUETAS = {
   libre: 'Horario libre',
   sin_actividad: 'Sin actividad',
   no_laborable: 'No laborable',
+  permiso: 'Permiso',
+  comision: 'Comisión de trabajo',
+  descanso: 'Día de descanso',
+  vacaciones: 'Vacaciones',
 };
 
 const COLUMNAS = [
   ['Fecha', 14], ['Empleado', 28], ['Correo', 32], ['Estado', 18], ['Entrada', 10],
   ['Salida', 10], ['Retraso (min)', 14], ['Salida anticipada (min)', 22],
-  ['Fuera (min)', 12], ['Trabajado (min)', 16], ['Jornada cerrada', 16],
+  ['Fuera (min)', 12], ['Comisión (min)', 15], ['Trabajado (min)', 16], ['Jornada cerrada', 16],
 ];
 
 const SEP_CSV = ';';
@@ -305,7 +345,7 @@ router.get('/exportar', async (req, res) => {
     ...dondeJornadas(req, r, f),
     attributes: [
       'fecha', 'estado', 'hora_entrada', 'hora_salida', 'minutos_retraso',
-      'minutos_salida_anticipada', 'minutos_fuera', 'minutos_trabajados', 'cerrada',
+      'minutos_salida_anticipada', 'minutos_fuera', 'minutos_comision', 'minutos_trabajados', 'cerrada',
     ],
     order: [['fecha', 'ASC'], [Usuario, 'nombre', 'ASC']],
     limit: 20000,
@@ -321,6 +361,7 @@ router.get('/exportar', async (req, res) => {
     j.minutos_retraso,
     j.minutos_salida_anticipada,
     j.minutos_fuera,
+    j.minutos_comision,
     j.minutos_trabajados ?? '',
     j.cerrada ? 'Sí' : 'No',
   ]);

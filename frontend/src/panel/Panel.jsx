@@ -9,6 +9,7 @@ import Empleados from './Empleados'
 import Cuentas from './Cuentas'
 import Auditoria from './Auditoria'
 import Pronto from './Pronto'
+import Permisos from './Permisos'
 import './panel.css'
 
 const MENU = [
@@ -48,6 +49,7 @@ export default function Panel() {
 
   const irA = (id) => { setSeccion(id); setMenuAbierto(false); window.scrollTo(0, 0) }
   const pendientes = ahora?.cuentas_pendientes || 0
+  const solPendientes = ahora?.solicitudes_pendientes || 0
 
   let contenido
   if (error) contenido = <p className="error" role="alert">{error}</p>
@@ -57,15 +59,15 @@ export default function Panel() {
   else if (seccion === 'empleados') contenido = <Empleados filtros={filtros} />
   else if (seccion === 'cuentas') contenido = <Cuentas filtros={filtros} alCambiar={() => { cargarAhora(); api('/api/panel/filtros').then(setFiltros).catch(() => {}) }} />
   else if (seccion === 'auditoria') contenido = <Auditoria />
-  else if (seccion === 'permisos') contenido = <Pronto titulo="Permisos" texto="Aquí los empleados solicitarán permisos anticipados (cita, vacaciones) con su documento adjunto, y tú los aprobarás." />
+  else if (seccion === 'permisos') contenido = <Permisos filtros={filtros} alCambiar={cargarAhora} />
   else contenido = <Pronto titulo="Calendario" texto="Aquí verás los asuetos oficiales, los permisos aprobados y los turnos de cada empleado." />
 
   return (
-    <div className="panel">
+    <div className="panel-raiz">
       <header className="panel-barra">
         <button type="button" className="hamburguesa" aria-label="Abrir menú" aria-expanded={menuAbierto} onClick={() => setMenuAbierto(!menuAbierto)}>☰</button>
         <span className="panel-marca">Medi+Más Asistencia</span>
-        {pendientes > 0 && <span className="insignia">{pendientes}</span>}
+        {pendientes + solPendientes > 0 && <span className="insignia">{pendientes + solPendientes}</span>}
       </header>
 
       <nav className={`panel-menu${menuAbierto ? ' abierto' : ''}`} aria-label="Menú principal">
@@ -80,6 +82,7 @@ export default function Panel() {
                 <span className="icono" aria-hidden="true">{m.icono}</span>
                 {m.texto}
                 {m.id === 'cuentas' && pendientes > 0 && <span className="insignia">{pendientes}</span>}
+                {m.id === 'permisos' && solPendientes > 0 && <span className="insignia">{solPendientes}</span>}
               </button>
             </li>
           ))}

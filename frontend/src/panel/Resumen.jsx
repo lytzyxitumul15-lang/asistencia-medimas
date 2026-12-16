@@ -13,6 +13,10 @@ function TarjetaAhora({ e }) {
     fuera: () => ({ c: 'ambar', t: `Fuera: ${String(e.motivo || 'otro').toLowerCase()} · ${e.minutos} min` }),
     sin_marcar: () => ({ c: 'rojo', t: `Sin marcar · turno ${e.turno}` }),
     salio: () => ({ c: 'gris', t: `Salió a las ${e.hora}` }),
+    justificado: () => ({
+      c: 'gris',
+      t: { permiso: 'Con permiso hoy', vacaciones: 'De vacaciones', comision: 'En comisión de trabajo', cambio_dia: 'Día de descanso' }[e.tipo] || 'Justificado',
+    }),
     por_llegar: () => ({ c: 'gris', t: `Entra a las ${e.turno}` }),
   }
   const estilos = (mapa[e.estado] || (() => ({ c: 'gris', t: '' })))()

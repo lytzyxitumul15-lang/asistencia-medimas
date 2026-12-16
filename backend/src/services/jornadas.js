@@ -1,7 +1,8 @@
 const { Op } = require('sequelize');
 const { AsignacionTurno, Turno, Marcaje, Jornada } = require('../models');
 const { calcularJornada } = require('./jornada');
-const { horaLocalADate, hoyGuatemala } = require('./fechas');
+const { horaLocalADate, hoyGuatemala, diaSemanaGuatemala } = require('./fechas');
+const { ajustesDelDia } = require('./solicitudes');
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -47,21 +48,30 @@ async function recalcularJornada(usuario, fecha, { cerrada, transaction } = {}) 
   const esCerrada =
     cerrada ?? ((existente && existente.cerrada) || fecha < hoyGuatemala());
 
-  const turno = await turnoVigente(usuario.id, fecha, { transaction });
+  const turnoBase = await turnoVigente(usuario.id, fecha, { transaction });
+  const ajustes = await ajustesDelDia(usuario.id, fecha, turnoVigente, { transaction });
   const marcajes = await marcajesDelDia(usuario.id, fecha, { transaction });
+
+  // Un cambio de turno aprobado reemplaza el turno de ese día, aunque no sea día de su turno normal
+  const turno = ajustes.turno !== undefined ? ajustes.turno : turnoBase;
+  const turnoCalculo = turno
+    ? {
+        hora_entrada: turno.hora_entrada,
+        hora_salida: turno.hora_salida,
+        tolerancia_min: turno.tolerancia_min,
+        dias_semana:
+          ajustes.turno !== undefined ? [diaSemanaGuatemala(fecha)] : turno.dias_semana,
+      }
+    : null;
 
   const r = calcularJornada({
     fecha,
-    turno: turno
-      ? {
-          hora_entrada: turno.hora_entrada,
-          hora_salida: turno.hora_salida,
-          tolerancia_min: turno.tolerancia_min,
-          dias_semana: turno.dias_semana,
-        }
-      : null,
+    turno: turnoCalculo,
     marcajes,
     cerrada: esCerrada,
+    permiso: ajustes.permiso,
+    comision: ajustes.comision,
+    descanso: ajustes.descanso,
   });
 
   const valores = {
@@ -75,6 +85,7 @@ async function recalcularJornada(usuario, fecha, { cerrada, transaction } = {}) 
     minutos_retraso: r.minutos_retraso,
     minutos_salida_anticipada: r.minutos_salida_anticipada,
     minutos_fuera: r.minutos_fuera,
+    minutos_comision: r.minutos_comision,
     minutos_trabajados: r.minutos_trabajados,
     cerrada: esCerrada,
     calculada_en: new Date(),

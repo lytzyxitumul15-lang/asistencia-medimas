@@ -13,6 +13,8 @@ const { verificarCadenaBitacora } = require('../services/hashBitacora');
 const { ErrorNegocio } = require('../services/marcajes');
 const { registrarBitacora } = require('../services/bitacora');
 const { hoyGuatemala } = require('../services/fechas');
+const { recalcularJornada } = require('../services/jornadas');
+const { Op } = require('sequelize');
 
 const router = express.Router();
 router.use(requireAuth, requireActivo, requireRol('admin'));
@@ -30,7 +32,119 @@ router.get('/usuarios', async (req, res) => {
     attributes: ['id', 'nombre', 'email', 'rol', 'estado', 'sede_id', 'createdAt'],
     order: [['id', 'ASC']],
   });
-  res.json({ usuarios });
+
+  // Turno vigente hoy de cada usuario
+  const hoy = hoyGuatemala();
+  const asignaciones = await AsignacionTurno.findAll({
+    where: {
+      usuario_id: { [Op.in]: usuarios.map((u) => u.id) },
+      vigente_desde: { [Op.lte]: hoy },
+      [Op.or]: [{ vigente_hasta: null }, { vigente_hasta: { [Op.gte]: hoy } }],
+    },
+    include: [{ model: Turno, required: true }],
+    order: [['vigente_desde', 'DESC'], ['id', 'DESC']],
+  });
+  const turnoDe = new Map();
+  for (const a of asignaciones) {
+    if (!turnoDe.has(a.usuario_id)) {
+      turnoDe.set(a.usuario_id, {
+        id: a.Turno.id, nombre: a.Turno.nombre, dias_semana: a.Turno.dias_semana, desde: a.vigente_desde,
+      });
+    }
+  }
+  res.json({
+    usuarios: usuarios.map((u) => ({ ...u.toJSON(), turno: turnoDe.get(u.id) || null })),
+  });
+});
+
+// Turnos disponibles para asignar
+router.get('/turnos', async (req, res) => {
+  const turnos = await Turno.findAll({
+    where: { empresa_id: req.user.empresa_id, activo: true },
+    attributes: ['id', 'nombre', 'sede_id', 'hora_entrada', 'hora_salida', 'dias_semana', 'tolerancia_min'],
+    order: [['id', 'ASC']],
+    raw: true,
+  });
+  res.json({
+    hoy: hoyGuatemala(),
+    turnos: turnos.map((t) => ({ ...t, hora_entrada: String(t.hora_entrada).slice(0, 5), hora_salida: String(t.hora_salida).slice(0, 5) })),
+  });
+});
+
+const cambioTurnoSchema = z.object({
+  turno_id: z.number().int().positive(),
+  vigente_desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+// Cambio permanente de turno: solo turno y fecha de inicio. El turno anterior termina el día antes.
+router.post('/usuarios/:id/turno', async (req, res) => {
+  const id = idSchema.safeParse(req.params.id);
+  const body = cambioTurnoSchema.safeParse(req.body ?? {});
+  if (!id.success || !body.success) return res.status(400).json({ error: 'Datos inválidos' });
+  const { turno_id, vigente_desde } = body.data;
+  const hoy = hoyGuatemala();
+  if (vigente_desde < hoy) {
+    return res.status(422).json({ error: 'El cambio solo puede empezar hoy o en una fecha futura. Los días ya cerrados conservan su turno.' });
+  }
+  const admin = req.user;
+  try {
+    await sequelize.transaction(async (t) => {
+      const u = await Usuario.findOne({
+        where: { id: id.data, empresa_id: admin.empresa_id, rol: 'empleado', estado: 'activo' },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      if (!u) throw new ErrorNegocio('usuario_inexistente', 'No existe un empleado activo con ese id', 404);
+      const turno = await Turno.findOne({
+        where: { id: turno_id, empresa_id: admin.empresa_id, activo: true },
+        transaction: t,
+      });
+      if (!turno || (turno.sede_id && turno.sede_id !== u.sede_id)) {
+        throw new ErrorNegocio('turno_invalido', 'El turno no existe o no pertenece a la sede del empleado', 422);
+      }
+      const futuras = await AsignacionTurno.count({
+        where: { usuario_id: u.id, vigente_desde: { [Op.gte]: vigente_desde } },
+        transaction: t,
+      });
+      if (futuras > 0) {
+        throw new ErrorNegocio('cambio_programado', 'Ya hay un cambio de turno programado desde esa fecha o después', 409);
+      }
+      const abiertas = await AsignacionTurno.findAll({
+        where: {
+          usuario_id: u.id,
+          vigente_desde: { [Op.lt]: vigente_desde },
+          [Op.or]: [{ vigente_hasta: null }, { vigente_hasta: { [Op.gte]: vigente_desde } }],
+        },
+        transaction: t,
+      });
+      if (abiertas.some((a) => a.turno_id === turno.id && a.vigente_hasta === null)) {
+        throw new ErrorNegocio('mismo_turno', 'El empleado ya tiene ese turno', 409);
+      }
+      const anterior = new Date(Date.parse(`${vigente_desde}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+      for (const a of abiertas) await a.update({ vigente_hasta: anterior }, { transaction: t });
+      await AsignacionTurno.create(
+        { usuario_id: u.id, turno_id: turno.id, vigente_desde },
+        { transaction: t }
+      );
+      await registrarBitacora(
+        {
+          empresa_id: admin.empresa_id,
+          actor_id: admin.id,
+          accion: 'turno_cambiado',
+          entidad: 'usuario',
+          entidad_id: u.id,
+          detalle: { turno_id: turno.id, vigente_desde, turnos_cerrados: abiertas.map((a) => a.turno_id) },
+          ip: req.ip,
+        },
+        { transaction: t }
+      );
+      if (vigente_desde === hoy) await recalcularJornada(u, hoy, { transaction: t });
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    if (e instanceof ErrorNegocio) return res.status(e.estado || 400).json({ error: e.message, codigo: e.codigo });
+    throw e;
+  }
 });
 
 const aprobarSchema = z.object({

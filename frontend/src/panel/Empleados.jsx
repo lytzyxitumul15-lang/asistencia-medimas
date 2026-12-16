@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { iniciales } from '../formato'
+import '../solicitudes/solicitudes.css'
 
 const ESTADO = {
   activo: { texto: 'Activo', clase: 'ok' },
@@ -8,37 +9,124 @@ const ESTADO = {
   inactivo: { texto: 'Inactivo', clase: 'ausente' },
 }
 
-export default function Empleados({ filtros }) {
-  const [lista, setLista] = useState(null)
+const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+const diasTexto = (d) => (d || []).map((n) => DIAS[n]).join(' ')
+
+// Cambio permanente de turno: solo el turno nuevo y desde qué fecha rige
+function CambiarTurno({ u, turnos, hoy, alTerminar, alCancelar }) {
+  const [turnoId, setTurnoId] = useState('')
+  const [desde, setDesde] = useState(hoy)
+  const [trabajando, setTrabajando] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    api('/api/admin/usuarios')
-      .then((r) => setLista(r.usuarios))
-      .catch((e) => setError(e.message))
+  async function guardar() {
+    if (!turnoId) return setError('Elige el turno nuevo')
+    setTrabajando(true)
+    setError('')
+    try {
+      await api(`/api/admin/usuarios/${u.id}/turno`, {
+        method: 'POST',
+        body: { turno_id: Number(turnoId), vigente_desde: desde },
+      })
+      await alTerminar()
+    } catch (e) {
+      setError(e.message)
+      setTrabajando(false)
+    }
+  }
+
+  const disponibles = turnos.filter((t) => !t.sede_id || t.sede_id === u.sede_id)
+
+  return (
+    <div className="sol-form" style={{ margin: '8px 0' }}>
+      <strong>Cambiar turno de {u.nombre}</strong>
+      <p className="sol-ayuda">
+        Aplica desde la fecha que elijas y el turno anterior termina el día antes. Los días ya cerrados conservan su turno.
+      </p>
+      <div className="sol-fila">
+        <div>
+          <label htmlFor={`t-${u.id}`}>Turno nuevo</label>
+          <select id={`t-${u.id}`} value={turnoId} onChange={(e) => setTurnoId(e.target.value)}>
+            <option value="">Elige…</option>
+            {disponibles.map((t) => (
+              <option key={t.id} value={t.id}>{t.nombre} · {diasTexto(t.dias_semana)}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`d-${u.id}`}>Desde</label>
+          <input id={`d-${u.id}`} type="date" min={hoy} value={desde} onChange={(e) => setDesde(e.target.value)} />
+        </div>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="sol-acciones">
+        <button type="button" className="sol-btn" disabled={trabajando} onClick={guardar}>
+          {trabajando ? 'Guardando…' : 'Guardar cambio'}
+        </button>
+        <button type="button" className="sol-btn linea" disabled={trabajando} onClick={alCancelar}>Cancelar</button>
+      </div>
+    </div>
+  )
+}
+
+export default function Empleados({ filtros }) {
+  const [lista, setLista] = useState(null)
+  const [turnos, setTurnos] = useState([])
+  const [hoy, setHoy] = useState(filtros.fecha)
+  const [editando, setEditando] = useState(null)
+  const [error, setError] = useState('')
+
+  const cargar = useCallback(async () => {
+    try {
+      const [u, t] = await Promise.all([api('/api/admin/usuarios'), api('/api/admin/turnos')])
+      setLista(u.usuarios)
+      setTurnos(t.turnos)
+      setHoy(t.hoy)
+      setError('')
+    } catch (e) {
+      setError(e.message)
+    }
   }, [])
+
+  useEffect(() => { cargar() }, [cargar])
 
   const sede = (id) => filtros.sedes.find((s) => s.id === id)?.nombre || '—'
 
   return (
     <>
-      <div className="encabezado"><div><h1>Empleados</h1><p className="suave">Todas las cuentas de la empresa</p></div></div>
+      <div className="encabezado"><div><h1>Empleados</h1><p className="suave">Cuentas de la empresa y su turno actual</p></div></div>
       {error && <p className="error" role="alert">{error}</p>}
       {!lista && !error && <p className="suave">Cargando…</p>}
+      {editando && lista && (
+        <CambiarTurno
+          u={lista.find((x) => x.id === editando)}
+          turnos={turnos}
+          hoy={hoy}
+          alCancelar={() => setEditando(null)}
+          alTerminar={async () => { setEditando(null); await cargar() }}
+        />
+      )}
       {lista && (
         <div className="tabla-envoltura">
           <table className="tabla">
-            <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Sede</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Sede</th><th>Turno actual</th><th>Estado</th><th /></tr></thead>
             <tbody>
               {lista.map((u) => {
                 const est = ESTADO[u.estado] || { texto: u.estado, clase: 'curso' }
+                const esEmpleado = u.rol === 'empleado' && u.estado === 'activo'
                 return (
                   <tr key={u.id}>
                     <td><span className="persona-fila"><span className="avatar chico gris">{iniciales(u.nombre)}</span>{u.nombre}</span></td>
                     <td>{u.email}</td>
                     <td>{u.rol === 'admin' ? 'Administrador' : 'Empleado'}</td>
                     <td>{sede(u.sede_id)}</td>
+                    <td>{u.turno ? `${u.turno.nombre} · ${diasTexto(u.turno.dias_semana)}` : (esEmpleado ? 'Sin turno' : '—')}</td>
                     <td><span className={`etiqueta ${est.clase}`}>{est.texto}</span></td>
+                    <td>
+                      {esEmpleado && (
+                        <button type="button" className="sol-btn linea" onClick={() => setEditando(u.id)}>Cambiar turno</button>
+                      )}
+                    </td>
                   </tr>
                 )
               })}

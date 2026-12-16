@@ -101,6 +101,11 @@ export default function Marcaje() {
 
         {vista && (
           <>
+            {vista.asueto && (
+              <div className="aviso-conexion" role="status">
+                Hoy es asueto: {vista.asueto}. No tienes que marcar; si trabajas, marca normal.
+              </div>
+            )}
             <section className="panel">
               <p className="etiqueta">Tu turno de hoy</p>
               {vista.turno ? (

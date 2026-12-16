@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { AsignacionTurno, Turno, Marcaje, Jornada } = require('../models');
+const { AsignacionTurno, Turno, Marcaje, Jornada, Asueto } = require('../models');
 const { calcularJornada } = require('./jornada');
 const { horaLocalADate, hoyGuatemala, diaSemanaGuatemala } = require('./fechas');
 const { ajustesDelDia } = require('./solicitudes');
@@ -53,6 +53,9 @@ async function recalcularJornada(usuario, fecha, { cerrada, transaction } = {}) 
   const turnoBase = await turnoVigente(usuario.id, fecha, { transaction });
   const ajustes = await ajustesDelDia(usuario.id, fecha, turnoVigente, { transaction });
   const marcajes = await marcajesDelDia(usuario.id, fecha, { transaction });
+  const asueto = Boolean(
+    await Asueto.findOne({ where: { empresa_id: usuario.empresa_id, fecha }, attributes: ['id'], transaction })
+  );
 
   // Un cambio de turno aprobado reemplaza el turno de ese día, aunque no sea día de su turno normal
   const turno = ajustes.turno !== undefined ? ajustes.turno : turnoBase;
@@ -74,6 +77,7 @@ async function recalcularJornada(usuario, fecha, { cerrada, transaction } = {}) 
     permiso: ajustes.permiso,
     comision: ajustes.comision,
     descanso: ajustes.descanso,
+    asueto,
   });
 
   const valores = {

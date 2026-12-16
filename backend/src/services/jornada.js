@@ -12,6 +12,7 @@ const hhmm = (t) => String(t).slice(0, 5); // 'HH:MM:SS' -> 'HH:MM' (se comparan
  * permiso:   permiso aprobado que cubre el día: { completo, hora_desde, hora_hasta } o null
  * comision:  true si hay una comisión de trabajo aprobada (trabajo de campo)
  * descanso:  true si es el día de descanso de un cambio de día aprobado
+ * asueto:    true si la empresa marcó ese día como asueto (no se exige marcar)
  */
 function calcularJornada({
   fecha,
@@ -21,6 +22,7 @@ function calcularJornada({
   permiso = null,
   comision = false,
   descanso = false,
+  asueto = false,
   umbral_tardanza_grave_min = UMBRAL_GRAVE_POR_DEFECTO,
 }) {
   const ordenados = [...marcajes].sort(
@@ -90,7 +92,8 @@ function calcularJornada({
 
   let estado;
   if (!horaEntrada) {
-    if (permiso && permiso.completo && tieneTurno) estado = permiso.vacaciones ? 'vacaciones' : 'permiso';
+    if (asueto && tieneTurno) estado = 'asueto';
+    else if (permiso && permiso.completo && tieneTurno) estado = permiso.vacaciones ? 'vacaciones' : 'permiso';
     else if (comision && tieneTurno) estado = 'comision';
     else if (descanso) estado = 'descanso';
     else if (!tieneTurno) estado = turno ? 'no_laborable' : 'sin_actividad';

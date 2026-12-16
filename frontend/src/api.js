@@ -4,13 +4,13 @@ const CLAVE_TOKEN = 'medimas_token'
 
 export const token = {
   get: () => {
-    try { return sessionStorage.getItem(CLAVE_TOKEN) } catch { return null }
+    try { return localStorage.getItem(CLAVE_TOKEN) } catch { return null }
   },
   set: (t) => {
-    try { sessionStorage.setItem(CLAVE_TOKEN, t) } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem(CLAVE_TOKEN, t) } catch { /* sin almacenamiento */ }
   },
   clear: () => {
-    try { sessionStorage.removeItem(CLAVE_TOKEN) } catch { /* sin almacenamiento */ }
+    try { localStorage.removeItem(CLAVE_TOKEN) } catch { /* sin almacenamiento */ }
   },
 }
 

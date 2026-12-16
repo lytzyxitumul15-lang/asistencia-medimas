@@ -41,6 +41,7 @@ export const ESTADOS_JORNADA = {
   no_laborable: { texto: 'Día no laborable', clase: 'curso' },
   permiso: { texto: 'Permiso', clase: 'ok' },
   vacaciones: { texto: 'Vacaciones', clase: 'ok' },
+  asueto: { texto: 'Asueto', clase: 'ok' },
   comision: { texto: 'Comisión de trabajo', clase: 'ok' },
   descanso: { texto: 'Día de descanso', clase: 'curso' },
 }

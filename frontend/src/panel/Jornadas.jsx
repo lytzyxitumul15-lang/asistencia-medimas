@@ -6,7 +6,7 @@ import { TEXTO_PERIODO } from './periodos'
 
 const ORDEN_ESTADOS = [
   'a_tiempo', 'tardanza', 'tardanza_grave', 'salida_anticipada',
-  'ausente', 'incompleto', 'en_curso', 'permiso', 'vacaciones', 'comision', 'descanso',
+  'ausente', 'incompleto', 'en_curso', 'permiso', 'vacaciones', 'comision', 'descanso', 'asueto',
 ]
 
 export default function Jornadas({ filtros, vista, setVista, rango }) {

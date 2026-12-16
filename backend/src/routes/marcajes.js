@@ -2,7 +2,7 @@ const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
 const { requireAuth, requireActivo } = require('../middlewares/auth');
-const { Marcaje, MotivoSalida, Dispositivo, Sede, Jornada } = require('../models');
+const { Marcaje, MotivoSalida, Dispositivo, Sede, Jornada, Asueto } = require('../models');
 const {registrarMarcaje, ErrorNegocio, TIPOS,} = require('../services/marcajes');
 const { recalcularJornada } = require('../services/jornadas');
 const { NO_ANULADO } = require('../services/anulados');
@@ -142,7 +142,7 @@ router.get('/hoy', async (req, res) => {
   const user = req.user;
   const fecha = hoyGuatemala();
 
-  const [turno, marcajes, jornada, sede, motivos] = await Promise.all([
+  const [turno, marcajes, jornada, sede, motivos, asueto] = await Promise.all([
     turnoVigente(user.id, fecha),
     marcajesDelDia(user.id, fecha),
     Jornada.findOne({ where: { usuario_id: user.id, fecha } }),
@@ -153,6 +153,7 @@ router.get('/hoy', async (req, res) => {
       order: [['id', 'ASC']],
       raw: true,
     }),
+    Asueto.findOne({ where: { empresa_id: user.empresa_id, fecha }, attributes: ['nombre'], raw: true }),
   ]);
 
   const estado = marcajes.length ? marcajes[marcajes.length - 1].tipo : 'ninguno';
@@ -166,6 +167,7 @@ router.get('/hoy', async (req, res) => {
           tolerancia_min: turno.tolerancia_min,
         }
       : null,
+    asueto: asueto ? asueto.nombre : null,
     estado_actual: estado,
     puede_marcar: PERMITIDOS[estado] || [],
     marcajes: marcajes.map((m) => ({ tipo: m.tipo, hora: m.hora_efectiva })),

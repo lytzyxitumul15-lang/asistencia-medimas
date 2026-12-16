@@ -8,7 +8,7 @@ import Jornadas from './Jornadas'
 import Empleados from './Empleados'
 import Cuentas from './Cuentas'
 import Auditoria from './Auditoria'
-import Pronto from './Pronto'
+import Calendario from './Calendario'
 import Permisos from './Permisos'
 import './panel.css'
 
@@ -60,7 +60,7 @@ export default function Panel() {
   else if (seccion === 'cuentas') contenido = <Cuentas filtros={filtros} alCambiar={() => { cargarAhora(); api('/api/panel/filtros').then(setFiltros).catch(() => {}) }} />
   else if (seccion === 'auditoria') contenido = <Auditoria />
   else if (seccion === 'permisos') contenido = <Permisos filtros={filtros} alCambiar={cargarAhora} />
-  else contenido = <Pronto titulo="Calendario" texto="Aquí verás los asuetos oficiales, los permisos aprobados y los turnos de cada empleado." />
+  else contenido = <Calendario />
 
   return (
     <div className="panel-raiz">

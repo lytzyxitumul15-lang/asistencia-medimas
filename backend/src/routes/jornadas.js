@@ -16,7 +16,7 @@ const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const ESTADOS = [
   'a_tiempo', 'tardanza', 'tardanza_grave', 'salida_anticipada', 'ausente',
-  'incompleto', 'pendiente', 'en_curso', 'libre', 'sin_actividad', 'no_laborable',
+  'incompleto', 'pendiente', 'en_curso', 'libre', 'sin_actividad', 'no_laborable', 'asueto',
   'permiso', 'comision', 'descanso', 'vacaciones',
 ];
 

@@ -9,6 +9,7 @@ const jobsRoutes = require('./routes/jobs');
 const jornadasRoutes = require('./routes/jornadas');
 const panelRoutes = require('./routes/panel');
 const solicitudesRoutes = require('./routes/solicitudes');
+const calendarioRoutes = require('./routes/calendario');
 const path = require('path');
 
 const app = express();
@@ -47,6 +48,7 @@ app.use('/api/jobs', jobsRoutes);
 app.use('/api/jornadas', jornadasRoutes);
 app.use('/api/panel', panelRoutes);
 app.use('/api/solicitudes', solicitudesRoutes);
+app.use('/api/calendario', calendarioRoutes);
 app.use('/gps', express.static(path.join(__dirname, '..', 'public', 'gps')));
 
 app.use((req, res) => {

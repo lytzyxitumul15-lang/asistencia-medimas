@@ -13,6 +13,7 @@ const Jornada = require('./jornada')(sequelize);
 const Solicitud = require('./solicitud')(sequelize);
 const SolicitudAdjunto = require('./solicitudAdjunto')(sequelize);
 const AlertaMarcaje = require('./alertaMarcaje')(sequelize);
+const Asueto = require('./asueto')(sequelize);
 
 Empresa.hasMany(Sede, { foreignKey: 'empresa_id' });
 Sede.belongsTo(Empresa, { foreignKey: 'empresa_id' });
@@ -62,6 +63,9 @@ SolicitudAdjunto.belongsTo(Solicitud, { foreignKey: 'solicitud_id' });
 AlertaMarcaje.belongsTo(Marcaje, { foreignKey: 'marcaje_id', as: 'marcaje' });
 AlertaMarcaje.belongsTo(Usuario, { foreignKey: 'usuario_id', as: 'empleado' });
 
+Empresa.hasMany(Asueto, { foreignKey: 'empresa_id' });
+Asueto.belongsTo(Empresa, { foreignKey: 'empresa_id' });
+
 module.exports = {
   sequelize,
   Empresa,
@@ -77,4 +81,5 @@ module.exports = {
   Solicitud,
   SolicitudAdjunto,
   AlertaMarcaje,
+  Asueto,
 };

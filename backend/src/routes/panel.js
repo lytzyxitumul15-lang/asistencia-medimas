@@ -3,7 +3,7 @@ const { Op } = require('sequelize');
 const { z } = require('zod');
 const { requireAuth, requireActivo, requireRol } = require('../middlewares/auth');
 const {
-  sequelize, Usuario, Sede, Turno, AsignacionTurno, Marcaje, MotivoSalida, Jornada, Solicitud, AlertaMarcaje,
+  sequelize, Usuario, Sede, Turno, AsignacionTurno, Marcaje, MotivoSalida, Jornada, Solicitud, AlertaMarcaje, Asueto,
 } = require('../models');
 const { registrarBitacora } = require('../services/bitacora');
 const { NO_ANULADO } = require('../services/anulados');
@@ -125,6 +125,8 @@ router.get('/ahora', async (req, res) => {
     justificadoDe.set(j.usuario_id, j.tipo);
   }
 
+  const asuetoHoy = await Asueto.findOne({ where: { empresa_id, fecha: hoy }, attributes: ['nombre'], raw: true });
+
   const nombreMotivo = new Map(motivos.map((m) => [m.id, m.nombre]));
   const turnoDe = new Map();
   for (const a of asignaciones) {
@@ -169,6 +171,8 @@ router.get('/ahora', async (req, res) => {
       }
     } else if (justificadoDe.has(e.id)) {
       lista.push({ ...base, estado: 'justificado', tipo: justificadoDe.get(e.id) });
+    } else if (asuetoHoy && trabajaHoy) {
+      lista.push({ ...base, estado: 'justificado', tipo: 'asueto', nombre: asuetoHoy.nombre });
     } else if (trabajaHoy) {
       const inicioTurno = aMinutos(turno.hora_entrada);
       if (minAhora >= inicioTurno) {
@@ -323,6 +327,7 @@ const ETIQUETAS = {
   libre: 'Horario libre',
   sin_actividad: 'Sin actividad',
   no_laborable: 'No laborable',
+  asueto: 'Asueto',
   permiso: 'Permiso',
   comision: 'Comisión de trabajo',
   descanso: 'Día de descanso',

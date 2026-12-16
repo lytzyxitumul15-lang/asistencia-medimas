@@ -203,3 +203,20 @@ test('vacaciones sin marcajes: estado vacaciones; con marcajes se calcula normal
   const r = calc([m('entrada', '08:00'), m('salida', '17:00')], { permiso: { completo: true, vacaciones: true } });
   assert.strictEqual(r.estado, 'a_tiempo');
 });
+
+// --- Asuetos ---
+
+test('asueto sin marcajes en día de turno: asueto, no ausente', () => {
+  assert.strictEqual(calc([], { asueto: true }).estado, 'asueto');
+});
+
+test('asueto en un día que no es de su turno sigue siendo no laborable', () => {
+  const sabado = '2026-11-07';
+  const r = calcularJornada({ fecha: sabado, turno, marcajes: [], cerrada: true, asueto: true });
+  assert.strictEqual(r.estado, 'no_laborable');
+});
+
+test('si marca en un asueto, se calcula como un día normal', () => {
+  const r = calc([m('entrada', '08:00'), m('salida', '17:00')], { asueto: true });
+  assert.strictEqual(r.estado, 'a_tiempo');
+});

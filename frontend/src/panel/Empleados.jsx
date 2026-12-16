@@ -120,7 +120,7 @@ export default function Empleados({ filtros }) {
                     <td>{u.email}</td>
                     <td>{u.rol === 'admin' ? 'Administrador' : 'Empleado'}</td>
                     <td>{sede(u.sede_id)}</td>
-                    <td>{u.turno ? `${u.turno.nombre} · ${diasTexto(u.turno.dias_semana)}` : (esEmpleado ? 'Sin turno' : '—')}</td>
+                    <td className="ajusta">{u.turno ? u.turno.nombre : (esEmpleado ? 'Sin turno' : '—')}</td>
                     <td><span className={`etiqueta ${est.clase}`}>{est.texto}</span></td>
                     <td>
                       {esEmpleado && (

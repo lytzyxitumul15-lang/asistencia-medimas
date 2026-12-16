@@ -41,7 +41,7 @@ function deldia(s, f) {
   return `${s.empleado} · ${TIPOS_SOL[s.tipo]}${hora}`
 }
 
-export default function Calendario() {
+export default function Calendario({ alCambiar = () => {} }) {
   const hoy = hoyGT()
   const [mes, setMes] = useState(mesDe(hoy))
   const [datos, setDatos] = useState(null)
@@ -85,6 +85,7 @@ export default function Calendario() {
       setNombre('')
       setHasta('')
       cargar()
+      alCambiar()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -98,6 +99,7 @@ export default function Calendario() {
       await api(`/api/calendario/asuetos/${id}`, { method: 'DELETE' })
       setQuitando(null)
       cargar()
+      alCambiar()
     } catch (err) {
       setError(err.message)
     }

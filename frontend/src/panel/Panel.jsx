@@ -60,7 +60,7 @@ export default function Panel() {
   else if (seccion === 'cuentas') contenido = <Cuentas filtros={filtros} alCambiar={() => { cargarAhora(); api('/api/panel/filtros').then(setFiltros).catch(() => {}) }} />
   else if (seccion === 'auditoria') contenido = <Auditoria />
   else if (seccion === 'permisos') contenido = <Permisos filtros={filtros} alCambiar={cargarAhora} />
-  else contenido = <Calendario />
+  else contenido = <Calendario alCambiar={cargarAhora} />
 
   return (
     <div className="panel-raiz">

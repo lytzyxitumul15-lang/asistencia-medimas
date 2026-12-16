@@ -172,7 +172,7 @@ router.get('/ahora', async (req, res) => {
     } else if (justificadoDe.has(e.id)) {
       lista.push({ ...base, estado: 'justificado', tipo: justificadoDe.get(e.id) });
     } else if (asuetoHoy && trabajaHoy) {
-      lista.push({ ...base, estado: 'justificado', tipo: 'asueto', nombre: asuetoHoy.nombre });
+      lista.push({ ...base, estado: 'justificado', tipo: 'asueto', asueto: asuetoHoy.nombre });
     } else if (trabajaHoy) {
       const inicioTurno = aMinutos(turno.hora_entrada);
       if (minAhora >= inicioTurno) {

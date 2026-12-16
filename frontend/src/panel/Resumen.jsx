@@ -15,7 +15,7 @@ function TarjetaAhora({ e }) {
     salio: () => ({ c: 'gris', t: `Salió a las ${e.hora}` }),
     justificado: () => ({
       c: 'gris',
-      t: { permiso: 'Con permiso hoy', vacaciones: 'De vacaciones', comision: 'En comisión de trabajo', cambio_dia: 'Día de descanso', asueto: e.nombre ? `Asueto: ${e.nombre}` : 'Asueto' }[e.tipo] || 'Justificado',
+      t: { permiso: 'Con permiso hoy', vacaciones: 'De vacaciones', comision: 'En comisión de trabajo', cambio_dia: 'Día de descanso', asueto: e.asueto ? `Asueto: ${e.asueto}` : 'Asueto' }[e.tipo] || 'Justificado',
     }),
     por_llegar: () => ({ c: 'gris', t: `Entra a las ${e.turno}` }),
   }

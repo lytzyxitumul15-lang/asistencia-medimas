@@ -5,6 +5,7 @@ const { requireAuth, requireActivo } = require('../middlewares/auth');
 const { Marcaje, MotivoSalida, Dispositivo, Sede, Jornada } = require('../models');
 const {registrarMarcaje, ErrorNegocio, TIPOS,} = require('../services/marcajes');
 const { recalcularJornada } = require('../services/jornadas');
+const { NO_ANULADO } = require('../services/anulados');
 const { hoyGuatemala } = require('../services/fechas');
 const { PERMITIDOS } = require('../services/secuencia');
 const { turnoVigente, marcajesDelDia } = require('../services/jornadas');
@@ -21,7 +22,10 @@ const crearSchema = z.object({
   client_uuid: z.uuid(),
   motivo_id: z.number().int().positive().optional(),
   motivo_texto: z.string().trim().max(300).optional(),
-});
+  // Marcaje hecho sin conexión: hora en que se marcó y hora del envío, ambas según el teléfono
+  hora_dispositivo: z.iso.datetime({ offset: true }).optional(),
+  enviado_en: z.iso.datetime({ offset: true }).optional(),
+}).refine((d) => Boolean(d.hora_dispositivo) === Boolean(d.enviado_en), { message: 'Datos inválidos' });
 
 router.post('/', async (req, res) => {
   const parsed = crearSchema.safeParse(req.body);
@@ -91,6 +95,7 @@ router.post('/', async (req, res) => {
       distancia_m: marcaje.distancia_m,
       motivo_id: marcaje.motivo_id,
       motivo_texto: marcaje.motivo_texto,
+      origen: marcaje.origen,
     },
     jornada,
   });
@@ -117,6 +122,8 @@ router.get('/mios', async (req, res) => {
   const filas = await Marcaje.findAll({
     where: {
       usuario_id: req.user.id,
+      estado_validacion: 'valido',
+      [Op.and]: [NO_ANULADO],
       ...(desde || hasta ? { hora_efectiva: rango } : {}),
     },
     attributes: [

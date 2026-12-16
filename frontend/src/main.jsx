@@ -11,3 +11,10 @@ createRoot(document.getElementById('root')).render(
     </AuthProvider>
   </StrictMode>,
 )
+
+// Permite abrir la aplicación sin conexión (solo en la versión publicada)
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* sin soporte: la app funciona igual */ })
+  })
+}

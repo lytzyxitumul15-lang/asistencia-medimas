@@ -3,6 +3,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import AccionesMarcaje from '../componentes/AccionesMarcaje'
 import Solicitudes from '../solicitudes/Solicitudes'
+import { cola, conPendientes, copiaHoy, sincronizar } from '../cola'
 import {
   ESTADOS_JORNADA, SITUACION, TIPOS, duracion, fechaLarga, hora,
 } from '../formato'
@@ -13,26 +14,54 @@ export default function Marcaje() {
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
   const [pantalla, setPantalla] = useState('inicio')
+  const [sinConexion, setSinConexion] = useState(false)
+  const [pendientes, setPendientes] = useState(() => cola.leer(usuario.id))
+  const [rechazados, setRechazados] = useState(() => cola.rechazados(usuario.id))
 
   const cargar = useCallback(async () => {
     try {
-      setDatos(await api('/api/marcajes/hoy'))
+      const d = await api('/api/marcajes/hoy')
+      copiaHoy.guardar(usuario.id, d)
+      setDatos(d)
+      setSinConexion(false)
       setError('')
     } catch (e) {
-      setError(e.message)
+      // Sin conexión se muestra lo último recibido, más lo que está por enviarse
+      const copia = e.status === 0 ? copiaHoy.leer(usuario.id) : null
+      if (copia) {
+        setDatos(copia)
+        setSinConexion(true)
+        setError('')
+      } else {
+        setError(e.message)
+      }
     }
-  }, [])
+    setPendientes(cola.leer(usuario.id))
+    setRechazados(cola.rechazados(usuario.id))
+  }, [usuario.id])
+
+  // Envía los marcajes guardados cuando hay conexión: al abrir, al volver la señal y cada rato
+  const enviarPendientes = useCallback(async () => {
+    if (cola.leer(usuario.id).length === 0) return
+    const r = await sincronizar(usuario.id)
+    setPendientes(cola.leer(usuario.id))
+    setRechazados(cola.rechazados(usuario.id))
+    if (r.enviados > 0) await cargar()
+  }, [usuario.id, cargar])
 
   useEffect(() => {
-    cargar()
-    const t = setInterval(cargar, 60000)
-    return () => clearInterval(t)
-  }, [cargar])
+    cargar().then(enviarPendientes)
+    const t = setInterval(() => { enviarPendientes().then(cargar) }, 30000)
+    window.addEventListener('online', enviarPendientes)
+    return () => { clearInterval(t); window.removeEventListener('online', enviarPendientes) }
+  }, [cargar, enviarPendientes])
+
+  const vista = conPendientes(datos, pendientes)
 
   const primerNombre = usuario.nombre.split(' ')[0]
-  const entrada = datos?.marcajes.find((m) => m.tipo === 'entrada')
-  const salida = [...(datos?.marcajes || [])].reverse().find((m) => m.tipo === 'salida')
-  const estadoJ = datos?.jornada && ESTADOS_JORNADA[datos.jornada.estado]
+  const entrada = vista?.marcajes.find((m) => m.tipo === 'entrada')
+  const salida = [...(vista?.marcajes || [])].reverse().find((m) => m.tipo === 'salida')
+  const estadoJ = vista?.jornada && ESTADOS_JORNADA[vista.jornada.estado]
 
   return (
     <div className="app-movil">
@@ -46,28 +75,47 @@ export default function Marcaje() {
       ) : (
       <main className="contenido">
         <h1 className="saludo">Hola, {primerNombre}</h1>
-        {datos && <p className="suave">{fechaLarga(datos.fecha)}</p>}
+        {vista && <p className="suave">{fechaLarga(vista.fecha)}</p>}
+
+        {sinConexion && (
+          <p className="aviso-conexion" role="status">Sin conexión. Puedes seguir marcando: se guardará y se enviará solo.</p>
+        )}
+        {pendientes.length > 0 && (
+          <p className="aviso-conexion" role="status">
+            {pendientes.length === 1 ? 'Tienes 1 marcaje por enviar.' : `Tienes ${pendientes.length} marcajes por enviar.`} Se enviarán solos cuando haya conexión.
+          </p>
+        )}
+        {rechazados.length > 0 && (
+          <div className="error" role="alert">
+            {rechazados.map((r, i) => (
+              <p key={i} style={{ margin: '0 0 6px' }}>
+                No se pudo registrar tu {TIPOS[r.tipo] || r.tipo} de las {hora(r.hora)}: {r.motivo}
+              </p>
+            ))}
+            <button type="button" className="enlace-boton" onClick={() => { cola.descartarRechazados(usuario.id); setRechazados([]) }}>Entendido</button>
+          </div>
+        )}
 
         {error && <p className="error" role="alert">{error}</p>}
-        {!datos && !error && <p className="suave">Cargando…</p>}
+        {!vista && !error && <p className="suave">Cargando…</p>}
 
-        {datos && (
+        {vista && (
           <>
             <section className="panel">
               <p className="etiqueta">Tu turno de hoy</p>
-              {datos.turno ? (
+              {vista.turno ? (
                 <p className="grande">
-                  {datos.turno.hora_entrada} – {datos.turno.hora_salida}
-                  <span className="suave pequeno"> · tolerancia {datos.turno.tolerancia_min} min</span>
+                  {vista.turno.hora_entrada} – {vista.turno.hora_salida}
+                  <span className="suave pequeno"> · tolerancia {vista.turno.tolerancia_min} min</span>
                 </p>
               ) : (
                 <p className="grande">Horario libre</p>
               )}
-              {datos.sede && <p className="suave">{datos.sede.nombre}</p>}
+              {vista.sede && <p className="suave">{vista.sede.nombre}</p>}
             </section>
 
             <section className="panel azul">
-              <p className="etiqueta claro">{SITUACION[datos.estado_actual]}</p>
+              <p className="etiqueta claro">{SITUACION[vista.estado_actual]}</p>
               <div className="trio">
                 <div>
                   <span className="mini">Entrada</span>
@@ -79,32 +127,32 @@ export default function Marcaje() {
                 </div>
                 <div>
                   <span className="mini">Trabajado</span>
-                  <strong>{duracion(datos.jornada?.minutos_trabajados)}</strong>
+                  <strong>{duracion(vista.jornada?.minutos_trabajados)}</strong>
                 </div>
               </div>
               {estadoJ && (
                 <p className={`insignia ${estadoJ.clase}`}>
                   {estadoJ.texto}
-                  {datos.jornada.minutos_retraso > 0 &&
-                    (datos.jornada.estado === 'en_curso'
-                      ? ` · llegaste ${duracion(datos.jornada.minutos_retraso)} tarde`
-                      : ` · ${duracion(datos.jornada.minutos_retraso)} de retraso`)}
+                  {vista.jornada.minutos_retraso > 0 &&
+                    (vista.jornada.estado === 'en_curso'
+                      ? ` · llegaste ${duracion(vista.jornada.minutos_retraso)} tarde`
+                      : ` · ${duracion(vista.jornada.minutos_retraso)} de retraso`)}
                 </p>
               )}
             </section>
 
-            <AccionesMarcaje datos={datos} alMarcar={cargar} />
+            <AccionesMarcaje datos={vista} alMarcar={cargar} usuarioId={usuario.id} />
 
             <section className="panel">
               <p className="etiqueta">Hoy</p>
-              {datos.marcajes.length === 0 ? (
+              {vista.marcajes.length === 0 ? (
                 <p className="suave">Todavía no hay marcajes hoy.</p>
               ) : (
                 <ol className="cronologia">
-                  {datos.marcajes.map((m, i) => (
+                  {vista.marcajes.map((m, i) => (
                     <li key={i}>
                       <span className="hora">{hora(m.hora)}</span>
-                      <span>{TIPOS[m.tipo] || m.tipo}</span>
+                      <span>{TIPOS[m.tipo] || m.tipo}{m.pendiente ? ' · por enviar' : ''}</span>
                     </li>
                   ))}
                 </ol>

@@ -9,7 +9,9 @@ const TIPOS = {
   comision: 'Comisión de trabajo',
   cambio_turno: 'Cambio de horario / jornada',
   cambio_dia: 'Cambio de día por asueto',
+  correccion: 'Corrección de marcaje',
 };
+const MARCAJES = { entrada: 'Entrada', salida: 'Salida', salida_temporal: 'Salida temporal', regreso: 'Regreso' };
 
 const dia = (f) => {
   if (!f) return '—';
@@ -115,6 +117,12 @@ function generarConstancia(s, { empresa = 'Medi+Más' } = {}) {
         ['Fecha de inicio', dia(s.fecha_desde)],
         ['Fecha final', dia(s.fecha_hasta)],
         ['Fecha de vuelta a labores', dia(s.vuelta)],
+      );
+    } else if (s.tipo === 'correccion') {
+      trámite.push(
+        ['Fecha del marcaje', dia(s.fecha_desde)],
+        ['Marcaje', MARCAJES[s.marcaje_tipo] || s.marcaje_tipo],
+        ['Hora correcta', s.hora_desde],
       );
     } else if (s.tipo === 'cambio_dia') {
       trámite.push(['Día de asueto que trabaja', dia(s.fecha_desde)], ['Día de descanso a cambio', dia(s.fecha_descanso)]);

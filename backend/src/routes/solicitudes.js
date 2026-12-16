@@ -3,8 +3,12 @@ const { Op } = require('sequelize');
 const { z } = require('zod');
 const { requireAuth, requireActivo, requireRol } = require('../middlewares/auth');
 const {
-  sequelize, Usuario, Turno, Solicitud, SolicitudAdjunto,
+  sequelize, Usuario, Turno, Solicitud, SolicitudAdjunto, Marcaje,
 } = require('../models');
+const { ErrorSolicitud } = require('../services/errores');
+const { aplicarCorreccion } = require('../services/correcciones');
+const { NO_ANULADO } = require('../services/anulados');
+const { horaLocalADate } = require('../services/fechas');
 const { registrarBitacora } = require('../services/bitacora');
 const { hoyGuatemala, diaSemanaGuatemala } = require('../services/fechas');
 const { generarConstancia } = require('../services/constancia');
@@ -22,15 +26,9 @@ router.use((req, res, next) =>
 const MAX_ATRAS_DIAS = 31;
 const MAX_ADELANTE_DIAS = 366;
 const MAX_RANGO_PERMISO = 62;
-const TIPOS = ['permiso', 'vacaciones', 'comision', 'cambio_turno', 'cambio_dia'];
+const TIPOS = ['permiso', 'vacaciones', 'comision', 'cambio_turno', 'cambio_dia', 'correccion'];
 const ESTADOS = ['pendiente', 'aprobada', 'rechazada', 'cancelada', 'revocada'];
 
-class ErrorSolicitud extends Error {
-  constructor(status, mensaje) {
-    super(mensaje);
-    this.status = status;
-  }
-}
 
 const idSchema = z.coerce.number().int().positive();
 const fechaReal = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(
@@ -53,6 +51,8 @@ const crearSchema = z.object({
   motivo: texto(500).optional(),
   nota: texto(300).optional(),
   pago: texto(300).optional(),
+  marcaje_tipo: z.enum(['entrada', 'salida_temporal', 'regreso', 'salida']).optional(),
+  marcaje_id: idSchema.optional(),
   adjunto: z.object({ nombre: z.string().max(200).optional(), datos_base64: z.string() }).optional(),
 });
 
@@ -89,6 +89,8 @@ function ficha(s) {
     motivo: s.motivo,
     nota: s.nota,
     pago: s.pago,
+    marcaje_tipo: s.marcaje_tipo,
+    marcaje_id: s.marcaje_id ? Number(s.marcaje_id) : null,
     adjunto: s.adjuntos && s.adjuntos[0]
       ? { id: Number(s.adjuntos[0].id), nombre: s.adjuntos[0].nombre, mime: s.adjuntos[0].mime, tamano: s.adjuntos[0].tamano }
       : null,
@@ -139,6 +141,14 @@ async function hayChoque(d, transaction) {
   let donde;
   if (d.tipo === 'cambio_dia') {
     donde = { ...base, usuario_id: d.usuario_id, tipo: 'cambio_dia', [Op.or]: [{ fecha_desde: d.fecha_desde }, { fecha_descanso: d.fecha_descanso }] };
+  } else if (d.tipo === 'correccion') {
+    donde = {
+      ...base, usuario_id: d.usuario_id, tipo: 'correccion', fecha_desde: d.fecha_desde,
+      [Op.or]: [
+        ...(d.marcaje_id ? [{ marcaje_id: d.marcaje_id }] : []),
+        ...(d.marcaje_tipo ? [{ marcaje_tipo: d.marcaje_tipo, marcaje_id: null }] : []),
+      ],
+    };
   } else if (d.tipo === 'cambio_turno') {
     const ids = [d.usuario_id, d.con_usuario_id].filter(Boolean);
     donde = { ...base, tipo: 'cambio_turno', ...dentro, [Op.or]: [{ usuario_id: { [Op.in]: ids } }, { con_usuario_id: { [Op.in]: ids } }] };
@@ -177,6 +187,28 @@ router.get('/opciones', async (req, res) => {
     turnos: turnos.map((t) => ({ ...t, hora_entrada: String(t.hora_entrada).slice(0, 5), hora_salida: String(t.hora_salida).slice(0, 5) })),
     companeros,
   });
+});
+
+// Marcajes de los últimos 31 días que se pueden corregir (los vigentes, sin los anulados)
+router.get('/marcajes-corregibles', async (req, res) => {
+  const q = z.object({ usuario_id: idSchema.optional() }).safeParse(req.query);
+  if (!q.success) return res.status(400).json({ error: 'Parámetros inválidos' });
+  if (q.data.usuario_id && q.data.usuario_id !== req.user.id && req.user.rol !== 'admin') {
+    return res.status(403).json({ error: 'No autorizado' });
+  }
+  const usuario_id = q.data.usuario_id || req.user.id;
+  const desde = new Date(Date.now() - 31 * 86400000);
+  const filas = await Marcaje.findAll({
+    where: {
+      empresa_id: req.user.empresa_id, usuario_id, estado_validacion: 'valido',
+      [Op.and]: [NO_ANULADO], hora_efectiva: { [Op.gte]: desde },
+    },
+    attributes: ['id', 'tipo', 'hora_efectiva', 'origen'],
+    order: [['hora_efectiva', 'DESC']],
+    limit: 120,
+    raw: true,
+  });
+  res.json(filas.map((m) => ({ ...m, id: Number(m.id) })));
 });
 
 router.get('/mias', async (req, res) => {
@@ -251,7 +283,33 @@ router.post('/', express.json({ limit: '8mb' }), async (req, res) => {
     }
     datos.retroactiva = datos.fecha_desde < hoy;
 
-    if (d.tipo === 'vacaciones') {
+    if (d.tipo === 'correccion') {
+      if (datos.fecha_desde > hoy) throw new ErrorSolicitud(400, 'Solo se pueden corregir marcajes de hoy o de días pasados');
+      if (!d.hora_desde) throw new ErrorSolicitud(400, 'Indica la hora correcta del marcaje');
+      if (d.hora_hasta) throw new ErrorSolicitud(400, 'Datos inválidos');
+      if (!d.motivo) throw new ErrorSolicitud(400, 'Explica qué pasó con el marcaje');
+      if (Boolean(d.marcaje_id) === Boolean(d.marcaje_tipo)) {
+        throw new ErrorSolicitud(400, 'Indica el marcaje que olvidaste o el que marcaste mal');
+      }
+      if (horaLocalADate(datos.fecha_desde, d.hora_desde).getTime() > Date.now()) {
+        throw new ErrorSolicitud(400, 'La hora no puede estar en el futuro');
+      }
+      datos.hora_desde = d.hora_desde;
+      if (d.marcaje_id) {
+        const inicio = horaLocalADate(datos.fecha_desde, '00:00');
+        const m = await Marcaje.findOne({
+          where: {
+            id: d.marcaje_id, usuario_id, estado_validacion: 'valido', [Op.and]: [NO_ANULADO],
+            hora_efectiva: { [Op.gte]: inicio, [Op.lt]: new Date(inicio.getTime() + 86400000) },
+          },
+        });
+        if (!m) throw new ErrorSolicitud(404, 'No se encontró ese marcaje en la fecha indicada');
+        datos.marcaje_id = m.id;
+        datos.marcaje_tipo = m.tipo;
+      } else {
+        datos.marcaje_tipo = d.marcaje_tipo;
+      }
+    } else if (d.tipo === 'vacaciones') {
       if (d.hora_desde || d.hora_hasta) throw new ErrorSolicitud(400, 'Las vacaciones son por días completos');
     } else if (d.tipo === 'permiso') {
       if (!d.motivo) throw new ErrorSolicitud(400, 'Indica el motivo del permiso');
@@ -326,7 +384,10 @@ router.post('/', express.json({ limit: '8mb' }), async (req, res) => {
         },
         { transaction: t }
       );
-      if (esAdmin) await recalcularAfectadas(s, recalcularJornada, { transaction: t });
+      if (esAdmin) {
+        if (s.tipo === 'correccion') await aplicarCorreccion(s, req.user, { transaction: t });
+        else await recalcularAfectadas(s, recalcularJornada, { transaction: t });
+      }
       return s.id;
     });
     res.status(201).json(await cargarFicha(id));
@@ -453,7 +514,10 @@ router.post('/:id/resolver', requireRol('admin'), async (req, res) => {
         },
         { transaction: t }
       );
-      if (aprobar) await recalcularAfectadas(s, recalcularJornada, { transaction: t });
+      if (aprobar) {
+        if (s.tipo === 'correccion') await aplicarCorreccion(s, req.user, { transaction: t });
+        else await recalcularAfectadas(s, recalcularJornada, { transaction: t });
+      }
     });
     res.json(await cargarFicha(id.data));
   } catch (e) {
@@ -476,6 +540,9 @@ router.post('/:id/revocar', requireRol('admin'), async (req, res) => {
       });
       if (!s) throw new ErrorSolicitud(404, 'Solicitud no encontrada');
       if (s.estado !== 'aprobada') throw new ErrorSolicitud(409, 'Solo se pueden revocar solicitudes aprobadas');
+      if (s.tipo === 'correccion') {
+        throw new ErrorSolicitud(409, 'Una corrección aprobada no se puede revocar porque los marcajes no se borran. Registra otra corrección');
+      }
       s.estado = 'revocada';
       s.resuelta_por = req.user.id;
       s.resuelta_en = new Date();

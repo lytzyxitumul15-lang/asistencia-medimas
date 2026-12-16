@@ -1,8 +1,10 @@
 const { UniqueConstraintError, Op } = require('sequelize');
-const { sequelize, Marcaje, Sede } = require('../models');
+const { sequelize, Marcaje, Sede, AlertaMarcaje } = require('../models');
+const { NO_ANULADO } = require('./anulados');
+const { evaluarDiferido } = require('./diferidos');
 const { validarUbicacion } = require('./geocerca');
 const { calcularHash } = require('./hashChain');
-const { validarSecuencia } = require('./secuencia');
+const { validarSecuencia, validarDia } = require('./secuencia');
 const { inicioDiaGuatemala } = require('./fechas');
 
 const TIPOS = ['entrada', 'salida', 'salida_temporal', 'regreso'];
@@ -36,7 +38,10 @@ async function registrarMarcaje(user, entrada) {
     accuracy = null,
     device_id = null,
     client_uuid,
+    hora_dispositivo = null,
+    enviado_en = null,
   } = entrada;
+  const esDiferido = Boolean(hora_dispositivo && enviado_en);
 
   if (!TIPOS.includes(tipo)) {
     throw new ErrorNegocio('tipo_invalido', 'Tipo de marcaje inválido', 400);
@@ -82,22 +87,39 @@ async function registrarMarcaje(user, entrada) {
 
       const hora = new Date();
 
-      // Regla de secuencia: se evalúa dentro del bloqueo
-      const inicioDia = inicioDiaGuatemala(hora);
-      const ultimoDelDia = await Marcaje.findOne({
+      // Un marcaje diferido trae la hora en que se hizo; se corrige con el tiempo transcurrido
+      let hora_efectiva = hora;
+      let alertas = [];
+      if (esDiferido) {
+        const ev = evaluarDiferido({ hora_dispositivo, enviado_en, ahora: hora });
+        if (!ev.ok) throw new ErrorNegocio(ev.codigo, ev.mensaje, 422);
+        hora_efectiva = ev.hora_efectiva;
+        alertas = ev.alertas;
+      }
+
+      // Regla de secuencia: se evalúa dentro del bloqueo, sobre el día del marcaje
+      const inicioDia = inicioDiaGuatemala(hora_efectiva);
+      const delDia = await Marcaje.findAll({
         where: {
           usuario_id: user.id,
-          estado_validacion: { [Op.ne]: 'rechazado' },
+          estado_validacion: 'valido',
+          [Op.and]: [NO_ANULADO],
           hora_efectiva: {
             [Op.gte]: inicioDia,
             [Op.lt]: new Date(inicioDia.getTime() + DIA_MS),
           },
         },
-        order: [['hora_efectiva', 'DESC'], ['id', 'DESC']],
-        attributes: ['tipo'],
+        order: [['hora_efectiva', 'ASC'], ['id', 'ASC']],
+        attributes: ['tipo', 'hora_efectiva'],
+        raw: true,
         transaction: t,
       });
-      const seq = validarSecuencia(ultimoDelDia ? ultimoDelDia.tipo : null, tipo);
+      let seq;
+      if (esDiferido) {
+        seq = validarDia([...delDia, { tipo, hora_efectiva }]);
+      } else {
+        seq = validarSecuencia(delDia.length ? delDia[delDia.length - 1].tipo : null, tipo);
+      }
       if (!seq.ok) {
         throw new ErrorNegocio('secuencia_invalida', seq.mensaje, 409, {
           estado_actual: seq.estado_actual,
@@ -112,9 +134,9 @@ async function registrarMarcaje(user, entrada) {
         motivo_id,
         motivo_texto,
         hora_servidor: hora,
-        hora_dispositivo: null,
-        hora_efectiva: hora,
-        origen: 'directo',
+        hora_dispositivo: esDiferido ? new Date(hora_dispositivo) : null,
+        hora_efectiva,
+        origen: esDiferido ? 'diferido' : 'directo',
         estado_validacion: 'valido',
         lat: redondear(lat, 7),
         lng: redondear(lng, 7),
@@ -132,7 +154,14 @@ async function registrarMarcaje(user, entrada) {
         { ...datos, hash_prev, hash },
         { transaction: t }
       );
-      return { marcaje, duplicado: false };
+      // Solo los casos raros generan una alerta; un diferido normal no necesita revisión
+      for (const a of alertas) {
+        await AlertaMarcaje.create(
+          { empresa_id: user.empresa_id, usuario_id: user.id, marcaje_id: marcaje.id, motivo: a.motivo, detalle: a.detalle },
+          { transaction: t }
+        );
+      }
+      return { marcaje, duplicado: false, alertas: alertas.length };
     });
   } catch (e) {
     if (e instanceof UniqueConstraintError) {

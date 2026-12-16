@@ -3,6 +3,7 @@ const { AsignacionTurno, Turno, Marcaje, Jornada } = require('../models');
 const { calcularJornada } = require('./jornada');
 const { horaLocalADate, hoyGuatemala, diaSemanaGuatemala } = require('./fechas');
 const { ajustesDelDia } = require('./solicitudes');
+const { NO_ANULADO } = require('./anulados');
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -28,6 +29,7 @@ async function marcajesDelDia(usuario_id, fecha, { transaction } = {}) {
     where: {
       usuario_id,
       estado_validacion: 'valido',
+      [Op.and]: [NO_ANULADO],
       hora_efectiva: {
         [Op.gte]: inicio,
         [Op.lt]: new Date(inicio.getTime() + DIA_MS),

@@ -10,7 +10,7 @@ const ESTADO = {
 }
 
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-const diasTexto = (d) => (d || []).map((n) => DIAS[n]).join(' ')
+const diasTexto = (d) => (d || []).map((n) => DIAS[n % 7]).join(' ')
 
 // Cambio permanente de turno: solo el turno nuevo y desde qué fecha rige
 function CambiarTurno({ u, turnos, hoy, alTerminar, alCancelar }) {

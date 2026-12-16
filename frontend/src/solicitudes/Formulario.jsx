@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { MAX_ADJUNTO, TIPOS_SOL, leerArchivo } from './texto'
+import { MARCAJES, MAX_ADJUNTO, TIPOS_SOL, leerArchivo } from './texto'
 import './solicitudes.css'
 
 const VACIO = {
   tipo: 'permiso', usuario_id: '', fecha_desde: '', fecha_hasta: '', por_horas: false,
   hora_desde: '', hora_hasta: '', motivo: '', nota: '', pago: '',
   con_usuario_id: '', fecha_descanso: '',
+  modo_corr: 'olvide', marcaje_tipo: 'entrada', marcaje_id: '', hora: '',
 }
 
 // Formulario único: lo usa el empleado (queda pendiente) y el administrador (queda aprobada).
@@ -15,6 +16,7 @@ export default function Formulario({ empleados, alTerminar, alCancelar }) {
   const [f, setF] = useState(VACIO)
   const [opciones, setOpciones] = useState({ hoy: '', turnos: [], companeros: [] })
   const [archivo, setArchivo] = useState(null)
+  const [marcajes, setMarcajes] = useState([])
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
   const esAdmin = Boolean(empleados)
@@ -22,6 +24,14 @@ export default function Formulario({ empleados, alTerminar, alCancelar }) {
   useEffect(() => {
     api('/api/solicitudes/opciones').then(setOpciones).catch((e) => setError(e.message))
   }, [])
+
+  // Marcajes del empleado, para elegir el que se marcó mal
+  useEffect(() => {
+    if (f.tipo !== 'correccion' || f.modo_corr !== 'mal') return
+    if (esAdmin && !f.usuario_id) { setMarcajes([]); return }
+    const q = esAdmin ? `?usuario_id=${f.usuario_id}` : ''
+    api(`/api/solicitudes/marcajes-corregibles${q}`).then(setMarcajes).catch((e) => setError(e.message))
+  }, [f.tipo, f.modo_corr, f.usuario_id, esAdmin])
 
   const cambiar = (campo) => (e) => setF({ ...f, [campo]: e.target.value })
 
@@ -43,6 +53,17 @@ export default function Formulario({ empleados, alTerminar, alCancelar }) {
     if (esAdmin && !f.usuario_id) return setError('Elige el empleado')
     if (!f.fecha_desde) return setError('Elige la fecha')
     const body = { tipo: f.tipo, fecha_desde: f.fecha_desde }
+    if (f.tipo === 'correccion') {
+      if (!f.hora) return setError('Indica la hora correcta')
+      if (!f.motivo.trim()) return setError('Explica qué pasó con el marcaje')
+      body.hora_desde = f.hora
+      if (f.modo_corr === 'mal') {
+        if (!f.marcaje_id) return setError('Elige el marcaje que está mal')
+        body.marcaje_id = Number(f.marcaje_id)
+      } else {
+        body.marcaje_tipo = f.marcaje_tipo
+      }
+    }
     if (esAdmin) body.usuario_id = Number(f.usuario_id)
     if (f.motivo.trim()) body.motivo = f.motivo.trim()
     if (f.nota.trim() && f.tipo !== 'cambio_turno') body.nota = f.nota.trim()
@@ -105,6 +126,9 @@ export default function Formulario({ empleados, alTerminar, alCancelar }) {
       {f.tipo === 'permiso' && (
         <p className="sol-ayuda">Para ausentarte uno o más días, o unas horas. Puedes adjuntar tu comprobante.</p>
       )}
+      {f.tipo === 'correccion' && (
+        <p className="sol-ayuda">Para un marcaje que olvidaste o que quedó mal. El original no se borra: se agrega el correcto y queda constancia.</p>
+      )}
       {f.tipo === 'vacaciones' && (
         <p className="sol-ayuda">Días de vacaciones. Se cuentan solo tus días laborables y verás la fecha en que vuelves a labores.</p>
       )}
@@ -121,9 +145,9 @@ export default function Formulario({ empleados, alTerminar, alCancelar }) {
       <div className={(f.tipo === 'permiso' && !f.por_horas) || f.tipo === 'vacaciones' ? 'sol-fila' : ''}>
         <div>
           <label htmlFor="sol-desde">
-            {f.tipo === 'cambio_dia' ? 'Día de asueto que trabajas' : (f.tipo === 'permiso' && !f.por_horas) || f.tipo === 'vacaciones' ? 'Desde' : 'Fecha'}
+            {f.tipo === 'cambio_dia' ? 'Día de asueto que trabajas' : f.tipo === 'correccion' ? 'Día del marcaje' : (f.tipo === 'permiso' && !f.por_horas) || f.tipo === 'vacaciones' ? 'Desde' : 'Fecha'}
           </label>
-          <input id="sol-desde" type="date" value={f.fecha_desde} onChange={cambiar('fecha_desde')} />
+          <input id="sol-desde" type="date" max={f.tipo === 'correccion' ? opciones.hoy || undefined : undefined} value={f.fecha_desde} onChange={cambiar('fecha_desde')} />
         </div>
         {((f.tipo === 'permiso' && !f.por_horas) || f.tipo === 'vacaciones') && (
           <div>
@@ -132,6 +156,44 @@ export default function Formulario({ empleados, alTerminar, alCancelar }) {
           </div>
         )}
       </div>
+
+      {f.tipo === 'correccion' && (
+        <>
+          <label className="sol-opcion">
+            <input type="radio" name="modo-corr" checked={f.modo_corr === 'olvide'} onChange={() => setF({ ...f, modo_corr: 'olvide' })} />
+            Olvidé marcar
+          </label>
+          <label className="sol-opcion">
+            <input type="radio" name="modo-corr" checked={f.modo_corr === 'mal'} onChange={() => setF({ ...f, modo_corr: 'mal' })} />
+            Marqué a una hora equivocada
+          </label>
+          {f.modo_corr === 'olvide' ? (
+            <>
+              <label htmlFor="sol-mtipo">¿Qué marcaje olvidaste?</label>
+              <select id="sol-mtipo" value={f.marcaje_tipo} onChange={cambiar('marcaje_tipo')}>
+                {Object.entries(MARCAJES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </>
+          ) : (
+            <>
+              <label htmlFor="sol-mid">Marcaje que está mal</label>
+              <select id="sol-mid" value={f.marcaje_id} onChange={cambiar('marcaje_id')}>
+                <option value="">Elige…</option>
+                {marcajes
+                  .filter((m) => !f.fecha_desde || new Date(new Date(m.hora_efectiva).getTime() - 6 * 3600 * 1000).toISOString().slice(0, 10) === f.fecha_desde)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {MARCAJES[m.tipo]} · {new Date(m.hora_efectiva).toLocaleTimeString('es-GT', { timeZone: 'America/Guatemala', hour: '2-digit', minute: '2-digit', hour12: false })}
+                    </option>
+                  ))}
+              </select>
+              {f.fecha_desde && marcajes.length > 0 && <p className="sol-ayuda">Se muestran los marcajes de ese día.</p>}
+            </>
+          )}
+          <label htmlFor="sol-hora">Hora correcta</label>
+          <input id="sol-hora" type="time" value={f.hora} onChange={cambiar('hora')} />
+        </>
+      )}
 
       {f.tipo === 'cambio_dia' && (
         <>
@@ -171,10 +233,10 @@ export default function Formulario({ empleados, alTerminar, alCancelar }) {
         </>
       )}
 
-      {(f.tipo === 'permiso' || f.tipo === 'comision' || f.tipo === 'cambio_turno' || f.tipo === 'cambio_dia' || f.tipo === 'vacaciones') && (
+      {(f.tipo === 'permiso' || f.tipo === 'comision' || f.tipo === 'cambio_turno' || f.tipo === 'cambio_dia' || f.tipo === 'vacaciones' || f.tipo === 'correccion') && (
         <>
           <label htmlFor="sol-motivo">
-            {f.tipo === 'comision' ? '¿A dónde vas y para qué?' : f.tipo === 'permiso' ? 'Motivo' : 'Motivo o detalles (opcional)'}
+            {f.tipo === 'comision' ? '¿A dónde vas y para qué?' : f.tipo === 'permiso' ? 'Motivo' : f.tipo === 'correccion' ? 'Explica qué pasó' : 'Motivo o detalles (opcional)'}
           </label>
           <textarea id="sol-motivo" maxLength={500} value={f.motivo} onChange={cambiar('motivo')} />
         </>

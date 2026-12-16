@@ -144,3 +144,8 @@ input:focus-visible, button:focus-visible {
   font-weight: 600; cursor: pointer;
 }
 .opcion.activa { background: var(--azul); border-color: var(--azul); color: #fff; }
+
+.aviso-conexion {
+  background: #FFF1D6; color: #8A5200; padding: 10px 12px; border-radius: 10px;
+  margin: 8px 0 0; font-size: 15px; line-height: 1.35;
+}

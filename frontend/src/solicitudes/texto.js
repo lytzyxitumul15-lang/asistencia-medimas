@@ -6,7 +6,10 @@ export const TIPOS_SOL = {
   comision: 'Comisión de trabajo',
   cambio_turno: 'Cambio de turno',
   cambio_dia: 'Cambio de día por asueto',
+  correccion: 'Corrección de marcaje',
 }
+
+export const MARCAJES = { entrada: 'Entrada', salida_temporal: 'Salida temporal', regreso: 'Regreso', salida: 'Salida' }
 
 export const ESTADOS_SOL = {
   pendiente: { texto: 'Pendiente', clase: 'aviso' },
@@ -18,6 +21,9 @@ export const ESTADOS_SOL = {
 
 // Línea corta con el "cuándo" y el "qué" de una solicitud
 export function cuando(s) {
+  if (s.tipo === 'correccion') {
+    return `${MARCAJES[s.marcaje_tipo] || s.marcaje_tipo} del ${fechaCorta(s.fecha_desde)} a las ${s.hora_desde}${s.marcaje_id ? ' (corrige un marcaje registrado)' : ' (marcaje olvidado)'}`
+  }
   if (s.tipo === 'cambio_dia') {
     return `Trabaja ${fechaCorta(s.fecha_desde)} · descansa ${fechaCorta(s.fecha_descanso)}`
   }

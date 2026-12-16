@@ -26,4 +26,19 @@ function validarSecuencia(ultimoTipo, tipo) {
   return { ok: false, estado_actual: estado, mensaje: mensaje(estado, tipo) };
 }
 
-module.exports = { validarSecuencia, PERMITIDOS };
+// Valida la secuencia completa de un día: la lista se ordena por hora y cada
+// marcaje debe poder seguir al anterior (se usa al insertar un diferido o una corrección
+// en medio del día). `lista`: [{ tipo, hora_efectiva }]
+function validarDia(lista) {
+  const ordenada = [...lista].sort((a, b) => new Date(a.hora_efectiva) - new Date(b.hora_efectiva));
+  let estado = 'ninguno';
+  for (const m of ordenada) {
+    if (!(PERMITIDOS[estado] || []).includes(m.tipo)) {
+      return { ok: false, mensaje: mensaje(estado, m.tipo), estado_actual: estado };
+    }
+    estado = m.tipo;
+  }
+  return { ok: true, estado_actual: estado };
+}
+
+module.exports = { validarSecuencia, validarDia, PERMITIDOS };

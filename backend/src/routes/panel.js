@@ -3,9 +3,10 @@ const { Op } = require('sequelize');
 const { z } = require('zod');
 const { requireAuth, requireActivo, requireRol } = require('../middlewares/auth');
 const {
-  sequelize, Usuario, Sede, Turno, AsignacionTurno, Marcaje, MotivoSalida, Jornada, Solicitud,
+  sequelize, Usuario, Sede, Turno, AsignacionTurno, Marcaje, MotivoSalida, Jornada, Solicitud, AlertaMarcaje,
 } = require('../models');
 const { registrarBitacora } = require('../services/bitacora');
+const { NO_ANULADO } = require('../services/anulados');
 const {
   hoyGuatemala, inicioDiaGuatemala, diaSemanaGuatemala, OFFSET_GT_MS,
 } = require('../services/fechas');
@@ -69,13 +70,14 @@ router.get('/ahora', async (req, res) => {
   });
   const ids = empleados.map((e) => e.id);
 
-  const [marcajes, asignaciones, motivos, pendientes, solicitudesPend, justificadas] = await Promise.all([
+  const [marcajes, asignaciones, motivos, pendientes, solicitudesPend, justificadas, porRevisar] = await Promise.all([
     ids.length
       ? Marcaje.findAll({
           where: {
             empresa_id,
             usuario_id: { [Op.in]: ids },
             estado_validacion: 'valido',
+            [Op.and]: [NO_ANULADO],
             hora_efectiva: { [Op.gte]: inicio, [Op.lt]: new Date(inicio.getTime() + 86400000) },
           },
           attributes: ['usuario_id', 'tipo', 'hora_efectiva', 'motivo_id'],
@@ -113,6 +115,7 @@ router.get('/ahora', async (req, res) => {
           raw: true,
         })
       : [],
+    AlertaMarcaje.count({ where: { empresa_id, estado: 'pendiente' } }),
   ]);
 
   // Quien tiene permiso de día completo, comisión o descanso hoy no cuenta como "sin marcar"
@@ -200,6 +203,15 @@ router.get('/ahora', async (req, res) => {
       accion: 'permisos',
     });
   }
+  if (porRevisar > 0) {
+    alertas.push({
+      nivel: 'aviso',
+      texto: porRevisar === 1
+        ? '1 marcaje sin conexión tiene algo raro y conviene revisarlo.'
+        : `${porRevisar} marcajes sin conexión tienen algo raro y conviene revisarlos.`,
+      accion: 'permisos',
+    });
+  }
   const orden = { urgente: 0, aviso: 1, info: 2 };
   alertas.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
 
@@ -216,6 +228,7 @@ router.get('/ahora', async (req, res) => {
     alertas,
     cuentas_pendientes: pendientes,
     solicitudes_pendientes: solicitudesPend,
+    marcajes_por_revisar: porRevisar,
   });
 });
 
@@ -410,6 +423,60 @@ router.get('/exportar', async (req, res) => {
   );
   res.setHeader('Content-Disposition', `attachment; filename="${nombre}.xlsx"`);
   res.send(Buffer.from(buffer));
+});
+
+// Marcajes sin conexión que conviene revisar (los normales no aparecen aquí)
+router.get('/alertas-marcaje', async (req, res) => {
+  const estado = req.query.estado === 'revisada' ? 'revisada' : 'pendiente';
+  const filas = await AlertaMarcaje.findAll({
+    where: { empresa_id: req.user.empresa_id, estado },
+    include: [
+      { model: Usuario, as: 'empleado', attributes: ['id', 'nombre'] },
+      { model: Marcaje, as: 'marcaje', attributes: ['id', 'tipo', 'hora_efectiva', 'hora_servidor', 'origen'] },
+    ],
+    order: [['id', 'DESC']],
+    limit: 200,
+  });
+  res.json(
+    filas.map((a) => ({
+      id: Number(a.id),
+      empleado: a.empleado ? a.empleado.nombre : null,
+      motivo: a.motivo,
+      detalle: a.detalle,
+      estado: a.estado,
+      marcaje: {
+        tipo: a.marcaje.tipo,
+        hora: a.marcaje.hora_efectiva,
+        recibido: a.marcaje.hora_servidor,
+      },
+    }))
+  );
+});
+
+router.post('/alertas-marcaje/:id/revisar', async (req, res) => {
+  const id = z.coerce.number().int().positive().safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ error: 'Identificador inválido' });
+  const ok = await sequelize.transaction(async (t) => {
+    const a = await AlertaMarcaje.findOne({
+      where: { id: id.data, empresa_id: req.user.empresa_id },
+      lock: t.LOCK.UPDATE,
+      transaction: t,
+    });
+    if (!a) return false;
+    if (a.estado === 'pendiente') {
+      await a.update({ estado: 'revisada', revisada_por: req.user.id, revisada_en: new Date() }, { transaction: t });
+      await registrarBitacora(
+        {
+          empresa_id: req.user.empresa_id, actor_id: req.user.id, accion: 'alerta_marcaje_revisada',
+          entidad: 'marcaje', entidad_id: Number(a.marcaje_id), detalle: { alerta_id: Number(a.id), motivo: a.motivo }, ip: req.ip,
+        },
+        { transaction: t }
+      );
+    }
+    return true;
+  });
+  if (!ok) return res.status(404).json({ error: 'Alerta no encontrada' });
+  res.json({ ok: true });
 });
 
 module.exports = router;

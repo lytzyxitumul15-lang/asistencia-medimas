@@ -3,6 +3,7 @@ import { api } from '../api'
 import { hora } from '../formato'
 import { idDispositivo } from '../dispositivo'
 import { leerUbicacion } from '../ubicacion'
+import { cola } from '../cola'
 
 const REGISTRADO = {
   entrada: 'Entrada registrada',
@@ -11,7 +12,7 @@ const REGISTRADO = {
   salida: 'Salida registrada',
 }
 
-export default function AccionesMarcaje({ datos, alMarcar }) {
+export default function AccionesMarcaje({ datos, alMarcar, usuarioId }) {
   const [hoja, setHoja] = useState(null) // null | 'motivos' | 'salida'
   const [motivo, setMotivo] = useState(null)
   const [detalle, setDetalle] = useState('')
@@ -34,16 +35,51 @@ export default function AccionesMarcaje({ datos, alMarcar }) {
       if (intento.current.clave !== clave) {
         intento.current = { clave, uuid: crypto.randomUUID() }
       }
-      const r = await api('/api/marcajes', {
-        method: 'POST',
-        body: {
-          tipo,
-          ...ubic,
+      // La hora se toma ya: si no hay señal, el marcaje se guarda con esta hora y se envía después
+      const horaDispositivo = new Date().toISOString()
+      const guardarSinConexion = () => {
+        cola.agregar(usuarioId, {
+          tipo, ...ubic, ...extra,
           device_id: idDispositivo(),
           client_uuid: intento.current.uuid,
-          ...extra,
-        },
-      })
+          hora_dispositivo: horaDispositivo,
+        })
+        intento.current = { clave: '', uuid: '' }
+        setHoja(null)
+        setMotivo(null)
+        setDetalle('')
+        setAviso({
+          ok: true,
+          texto: `Sin conexión: tu marcaje de las ${hora(horaDispositivo)} quedó guardado en tu teléfono y se enviará solo cuando vuelva la señal.`,
+        })
+      }
+
+      // Con marcajes pendientes de enviar, el nuevo va detrás para conservar el orden
+      if (cola.leer(usuarioId).length > 0 || navigator.onLine === false) {
+        guardarSinConexion()
+        await alMarcar()
+        return
+      }
+      let r
+      try {
+        r = await api('/api/marcajes', {
+          method: 'POST',
+          body: {
+            tipo,
+            ...ubic,
+            device_id: idDispositivo(),
+            client_uuid: intento.current.uuid,
+            ...extra,
+          },
+        })
+      } catch (e) {
+        if (e.status === 0) {
+          guardarSinConexion()
+          await alMarcar()
+          return
+        }
+        throw e
+      }
       intento.current = { clave: '', uuid: '' }
       setHoja(null)
       setMotivo(null)

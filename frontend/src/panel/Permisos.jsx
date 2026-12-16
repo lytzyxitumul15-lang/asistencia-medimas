@@ -4,10 +4,63 @@ import Formulario from '../solicitudes/Formulario'
 import { ESTADOS_SOL, TIPOS_SOL, cuando } from '../solicitudes/texto'
 import '../solicitudes/solicitudes.css'
 
+const MOTIVOS_ALERTA = {
+  reloj_desajustado: 'Reloj del teléfono desajustado',
+  tardio: 'Enviado muchas horas después',
+}
+const TIPOS_MARCAJE = { entrada: 'Entrada', salida: 'Salida', salida_temporal: 'Salida temporal', regreso: 'Regreso' }
+const horaGT = (d) => new Date(d).toLocaleString('es-GT', { timeZone: 'America/Guatemala', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+
+// Marcajes hechos sin conexión que tienen algo raro. Los normales no aparecen: ya cuentan solos.
+function PorRevisar({ alCambiar }) {
+  const [lista, setLista] = useState(null)
+  const [error, setError] = useState('')
+  const cargar = useCallback(() => {
+    api('/api/panel/alertas-marcaje').then(setLista).catch((e) => setError(e.message))
+  }, [])
+  useEffect(() => { cargar() }, [cargar])
+
+  async function revisar(id) {
+    try {
+      await api(`/api/panel/alertas-marcaje/${id}/revisar`, { method: 'POST' })
+      cargar()
+      alCambiar()
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+
+  return (
+    <>
+      <p className="sol-ayuda">
+        Estos marcajes hechos sin conexión ya cuentan, pero tienen algo raro. Si todo está bien, márcalos como revisados.
+        Si algo está mal, el empleado puede pedir una corrección.
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {!lista && !error && <p className="suave">Cargando…</p>}
+      {lista && lista.length === 0 && <p className="suave">No hay marcajes por revisar.</p>}
+      {lista && lista.map((a) => (
+        <div className="sol-item" key={a.id}>
+          <div className="cabecera">
+            <span className="tipo">{a.empleado} · {TIPOS_MARCAJE[a.marcaje.tipo] || a.marcaje.tipo}</span>
+            <span className="sol-estado aviso">{MOTIVOS_ALERTA[a.motivo] || a.motivo}</span>
+          </div>
+          <p>Hora registrada: {horaGT(a.marcaje.hora)} · recibido: {horaGT(a.marcaje.recibido)}</p>
+          {a.detalle && <p className="suave">{a.detalle}</p>}
+          <div className="sol-acciones">
+            <button type="button" className="sol-btn" onClick={() => revisar(a.id)}>Está bien</button>
+          </div>
+        </div>
+      ))}
+    </>
+  )
+}
+
 const PESTANAS = [
   ['pendiente', 'Pendientes'],
   ['aprobada', 'Aprobadas'],
   ['', 'Todas'],
+  ['revisar', 'Marcajes por revisar'],
 ]
 
 function Fila({ s, alCambiar }) {
@@ -66,7 +119,7 @@ function Fila({ s, alCambiar }) {
           <button type="button" className="sol-btn linea" disabled={trabajando} onClick={() => setModo('rechazar')}>Rechazar</button>
         </div>
       )}
-      {s.estado === 'aprobada' && modo === null && (
+      {s.estado === 'aprobada' && s.tipo !== 'correccion' && modo === null && (
         <div className="sol-acciones">
           <button type="button" className="sol-btn linea" onClick={() => setModo('revocar')}>Revocar</button>
         </div>
@@ -109,6 +162,7 @@ export default function Permisos({ filtros, alCambiar }) {
   const [error, setError] = useState('')
 
   const cargar = useCallback(async () => {
+    if (estado === 'revisar') return
     try {
       const q = estado ? `?estado=${estado}` : ''
       setLista(await api(`/api/solicitudes${q}`))
@@ -151,12 +205,13 @@ export default function Permisos({ filtros, alCambiar }) {
         ))}
       </div>
 
-      {error && <p className="error" role="alert">{error}</p>}
-      {!lista && !error && <p className="suave">Cargando…</p>}
-      {lista && lista.length === 0 && (
+      {estado === 'revisar' && <PorRevisar alCambiar={alCambiar} />}
+      {estado !== 'revisar' && error && <p className="error" role="alert">{error}</p>}
+      {estado !== 'revisar' && !lista && !error && <p className="suave">Cargando…</p>}
+      {estado !== 'revisar' && lista && lista.length === 0 && (
         <p className="suave">{estado === 'pendiente' ? 'No hay solicitudes esperando tu aprobación.' : 'No hay solicitudes.'}</p>
       )}
-      {lista && lista.map((s) => <Fila key={s.id} s={s} alCambiar={refrescar} />)}
+      {estado !== 'revisar' && lista && lista.map((s) => <Fila key={s.id} s={s} alCambiar={refrescar} />)}
     </div>
   )
 }

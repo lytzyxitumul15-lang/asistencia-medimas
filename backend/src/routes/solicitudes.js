@@ -15,6 +15,7 @@ const { generarConstancia } = require('../services/constancia');
 const { validarAdjunto } = require('../services/adjuntos');
 const { turnoVigente, recalcularJornada } = require('../services/jornadas');
 const { recalcularAfectadas, sumarDias } = require('../services/solicitudes');
+const avisos = require('../services/avisos');
 
 const router = express.Router();
 router.use(requireAuth, requireActivo);
@@ -390,6 +391,7 @@ router.post('/', express.json({ limit: '8mb' }), async (req, res) => {
       }
       return s.id;
     });
+    if (!esAdmin) avisos.solicitudNueva(id);
     res.status(201).json(await cargarFicha(id));
   } catch (e) {
     if (e instanceof ErrorSolicitud) return res.status(e.status).json({ error: e.message });
@@ -519,6 +521,7 @@ router.post('/:id/resolver', requireRol('admin'), async (req, res) => {
         else await recalcularAfectadas(s, recalcularJornada, { transaction: t });
       }
     });
+    avisos.solicitudResuelta(id.data);
     res.json(await cargarFicha(id.data));
   } catch (e) {
     if (e instanceof ErrorSolicitud) return res.status(e.status).json({ error: e.message });
@@ -559,6 +562,7 @@ router.post('/:id/revocar', requireRol('admin'), async (req, res) => {
       );
       await recalcularAfectadas(s, recalcularJornada, { transaction: t });
     });
+    avisos.solicitudResuelta(id.data);
     res.json(await cargarFicha(id.data));
   } catch (e) {
     if (e instanceof ErrorSolicitud) return res.status(e.status).json({ error: e.message });

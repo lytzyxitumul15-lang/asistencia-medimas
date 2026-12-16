@@ -1,3 +1,4 @@
+import CambiarPassword from './CambiarPassword'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
@@ -10,7 +11,7 @@ import {
 
 // Pantalla del empleado: turno, situación, botones para marcar y cronología.
 export default function Marcaje() {
-  const { usuario, salir } = useAuth()
+  const { usuario, salir, refrescar } = useAuth()
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
   const [pantalla, setPantalla] = useState('inicio')
@@ -67,10 +68,16 @@ export default function Marcaje() {
     <div className="app-movil">
       <header className="barra">
         <img src="/logo-medimas.png" alt="Medi+Más" />
-        <button className="enlace-boton" onClick={salir}>Cerrar sesión</button>
+        <span>
+          <button className="enlace-boton" onClick={() => setPantalla('password')}>Contraseña</button>
+          {' · '}
+          <button className="enlace-boton" onClick={salir}>Cerrar sesión</button>
+        </span>
       </header>
 
-      {pantalla === 'solicitudes' ? (
+      {pantalla === 'password' ? (
+        <CambiarPassword alCancelar={() => setPantalla('inicio')} alTerminar={async () => { await refrescar(); setPantalla('inicio') }} />
+      ) : pantalla === 'solicitudes' ? (
         <Solicitudes alVolver={() => setPantalla('inicio')} />
       ) : (
       <main className="contenido">

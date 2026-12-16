@@ -5,7 +5,8 @@ const {
   requireActivo,
   requireRol,
 } = require('../middlewares/auth');
-const { Jornada, Usuario } = require('../models');
+const { Jornada, Usuario, Sede } = require('../models');
+const { distanciasPorDia, cercaDelBorde } = require('../services/distancias');
 const { hoyGuatemala } = require('../services/fechas');
 
 const router = express.Router();
@@ -89,7 +90,7 @@ router.get('/', requireRol('admin'), async (req, res) => {
     attributes: ['usuario_id', ...ATRIBUTOS],
     include: [{
       model: Usuario,
-      attributes: ['nombre', 'email'],
+      attributes: ['nombre', 'email', 'sede_id'],
       required: true,
       ...(sede_id ? { where: { sede_id } } : {}),
     }],
@@ -97,13 +98,31 @@ router.get('/', requireRol('admin'), async (req, res) => {
     limit: 2000,
   });
 
+  // Distancia a la sede al entrar y al salir, para ver quién marca pegado al límite
+  const ids = [...new Set(jornadas.map((j) => j.usuario_id))];
+  const [dist, sedes] = await Promise.all([
+    distanciasPorDia(ids, r.desde, r.hasta),
+    Sede.findAll({ where: { empresa_id: req.user.empresa_id }, attributes: ['id', 'radio_m'], raw: true }),
+  ]);
+  const radioPorSede = new Map(sedes.map((s) => [s.id, s.radio_m]));
+
   res.json({
     desde: r.desde,
     hasta: r.hasta,
     total: jornadas.length,
     jornadas: jornadas.map((j) => {
       const { Usuario: u, ...resto } = j.toJSON();
-      return { ...resto, nombre: u?.nombre ?? null, email: u?.email ?? null };
+      const d = dist.get(`${j.usuario_id}|${j.fecha}`) || { entrada: null, salida: null };
+      const radio = radioPorSede.get(u?.sede_id) ?? null;
+      return {
+        ...resto,
+        nombre: u?.nombre ?? null,
+        email: u?.email ?? null,
+        distancia_entrada: d.entrada,
+        distancia_salida: d.salida,
+        radio_m: radio,
+        cerca_del_borde: cercaDelBorde(d.entrada, radio) || cercaDelBorde(d.salida, radio),
+      };
     }),
   });
 });

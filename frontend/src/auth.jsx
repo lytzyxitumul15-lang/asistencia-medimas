@@ -46,8 +46,15 @@ export function AuthProvider({ children }) {
     return me.usuario
   }, [])
 
+  // Tras cambiar la contraseña se vuelve a leer el usuario (ya no debe cambiarla)
+  const refrescar = useCallback(async () => {
+    const me = await api('/api/auth/me')
+    guardarUsuario(me.usuario)
+    setUsuario(me.usuario)
+  }, [])
+
   return (
-    <AuthContext.Provider value={{ usuario, cargando, entrar, salir }}>
+    <AuthContext.Provider value={{ usuario, cargando, entrar, salir, refrescar }}>
       {children}
     </AuthContext.Provider>
   )

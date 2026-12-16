@@ -6,7 +6,7 @@ const {
   requireRol,
 } = require('../middlewares/auth');
 const {
-  sequelize, Usuario, Sede, Turno, AsignacionTurno, Marcaje, Bitacora,
+  sequelize, Usuario, Sede, Turno, AsignacionTurno, Marcaje, Bitacora, Empresa,
 } = require('../models');
 const { verificarCadena } = require('../services/hashChain');
 const { verificarCadenaBitacora } = require('../services/hashBitacora');
@@ -15,6 +15,10 @@ const { registrarBitacora } = require('../services/bitacora');
 const { hoyGuatemala } = require('../services/fechas');
 const { recalcularJornada } = require('../services/jornadas');
 const { Op } = require('sequelize');
+const bcrypt = require('bcryptjs');
+const { generarTemporal } = require('../services/passwords');
+const avisos = require('../services/avisos');
+const { configurado: correoConfigurado } = require('../services/correo');
 
 const router = express.Router();
 router.use(requireAuth, requireActivo, requireRol('admin'));
@@ -29,7 +33,7 @@ router.get('/usuarios', async (req, res) => {
   }
   const usuarios = await Usuario.findAll({
     where: { empresa_id: req.user.empresa_id, ...(estado ? { estado } : {}) },
-    attributes: ['id', 'nombre', 'email', 'rol', 'estado', 'sede_id', 'createdAt'],
+    attributes: ['id', 'nombre', 'email', 'rol', 'estado', 'sede_id', 'aprobado_en', 'createdAt'],
     order: [['id', 'ASC']],
   });
 
@@ -238,6 +242,7 @@ router.post('/usuarios/:id/aprobar', async (req, res) => {
     return u;
   });
 
+  avisos.cuentaAprobada(aprobado);
   res.json({
     ok: true,
     usuario: {
@@ -296,6 +301,109 @@ router.post('/usuarios/:id/rechazar', async (req, res) => {
   });
 
   res.json({ ok: true, usuario: { id: rechazado.id, estado: rechazado.estado } });
+});
+
+// Desactivar / reactivar la cuenta de un empleado (p. ej. si pierde el teléfono o deja la empresa)
+async function cambiarEstadoEmpleado(req, res, { desde, hacia, accion, mensaje }) {
+  const id = idSchema.safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ error: 'Identificador inválido' });
+  const admin = req.user;
+  await sequelize.transaction(async (t) => {
+    const u = await Usuario.findOne({
+      where: { id: id.data, empresa_id: admin.empresa_id },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!u) throw new ErrorNegocio('usuario_inexistente', 'No existe ese usuario', 404);
+    if (u.rol !== 'empleado') {
+      throw new ErrorNegocio('rol_invalido', 'Solo se puede hacer con cuentas de empleados', 409);
+    }
+    if (u.estado !== desde) {
+      throw new ErrorNegocio('estado_invalido', mensaje, 409, { estado_actual: u.estado });
+    }
+    if (hacia === 'activo' && !u.aprobado_en) {
+      throw new ErrorNegocio('nunca_aprobada', 'Esa cuenta fue rechazada, no desactivada: no se puede reactivar', 409);
+    }
+    await u.update({ estado: hacia }, { transaction: t });
+    await registrarBitacora(
+      {
+        empresa_id: admin.empresa_id, actor_id: admin.id, accion,
+        entidad: 'usuario', entidad_id: u.id, detalle: {}, ip: req.ip,
+      },
+      { transaction: t }
+    );
+  });
+  res.json({ ok: true });
+}
+
+router.post('/usuarios/:id/desactivar', (req, res) =>
+  cambiarEstadoEmpleado(req, res, {
+    desde: 'activo', hacia: 'inactivo', accion: 'usuario_desactivado',
+    mensaje: 'Solo se pueden desactivar cuentas activas',
+  })
+);
+
+router.post('/usuarios/:id/reactivar', (req, res) =>
+  cambiarEstadoEmpleado(req, res, {
+    desde: 'inactivo', hacia: 'activo', accion: 'usuario_reactivado',
+    mensaje: 'Solo se pueden reactivar cuentas inactivas',
+  })
+);
+
+// Contraseña temporal para quien olvidó la suya: se muestra una sola vez y debe cambiarla al entrar
+router.post('/usuarios/:id/restablecer-password', async (req, res) => {
+  const id = idSchema.safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ error: 'Identificador inválido' });
+  const admin = req.user;
+  const temporal = generarTemporal();
+  const password_hash = await bcrypt.hash(temporal, 12);
+  await sequelize.transaction(async (t) => {
+    const u = await Usuario.findOne({
+      where: { id: id.data, empresa_id: admin.empresa_id },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!u) throw new ErrorNegocio('usuario_inexistente', 'No existe ese usuario', 404);
+    if (u.rol !== 'empleado' || u.estado !== 'activo') {
+      throw new ErrorNegocio('estado_invalido', 'Solo se puede hacer con cuentas activas de empleados', 409);
+    }
+    await u.update({ password_hash, debe_cambiar_password: true }, { transaction: t });
+    await registrarBitacora(
+      {
+        empresa_id: admin.empresa_id, actor_id: admin.id, accion: 'password_restablecida',
+        entidad: 'usuario', entidad_id: u.id, detalle: {}, ip: req.ip,
+      },
+      { transaction: t }
+    );
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, password_temporal: temporal });
+});
+
+// Ajustes de la empresa: por ahora, el interruptor de avisos por correo
+router.get('/ajustes', async (req, res) => {
+  const e = await Empresa.findByPk(req.user.empresa_id, { attributes: ['configuracion'] });
+  res.json({
+    avisos_correo: Boolean(e.configuracion && e.configuracion.avisos_correo === true),
+    correo_configurado: correoConfigurado(),
+  });
+});
+
+router.put('/ajustes', async (req, res) => {
+  const p = z.object({ avisos_correo: z.boolean() }).safeParse(req.body);
+  if (!p.success) return res.status(400).json({ error: 'Datos inválidos' });
+  await sequelize.transaction(async (t) => {
+    const e = await Empresa.findByPk(req.user.empresa_id, { transaction: t, lock: t.LOCK.UPDATE });
+    await e.update({ configuracion: { ...(e.configuracion || {}), avisos_correo: p.data.avisos_correo } }, { transaction: t });
+    await registrarBitacora(
+      {
+        empresa_id: req.user.empresa_id, actor_id: req.user.id, accion: 'avisos_correo_cambiado',
+        entidad: 'empresa', entidad_id: req.user.empresa_id, detalle: { activo: p.data.avisos_correo }, ip: req.ip,
+      },
+      { transaction: t }
+    );
+  });
+  res.json({ ok: true, avisos_correo: p.data.avisos_correo, correo_configurado: correoConfigurado() });
 });
 
 router.get('/auditoria/verificar', async (req, res) => {

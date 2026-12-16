@@ -69,6 +69,71 @@ function CambiarTurno({ u, turnos, hoy, alTerminar, alCancelar }) {
   )
 }
 
+// Acciones de cuenta: desactivar, reactivar y restablecer contraseña (cada una pide confirmación)
+function AccionesCuenta({ u, alTerminar }) {
+  const [paso, setPaso] = useState(null) // 'desactivar' | 'restablecer'
+  const [trabajando, setTrabajando] = useState(false)
+  const [error, setError] = useState('')
+  const [temporal, setTemporal] = useState('')
+
+  async function ejecutar(accion) {
+    setTrabajando(true)
+    setError('')
+    try {
+      const r = await api(`/api/admin/usuarios/${u.id}/${accion}`, { method: 'POST' })
+      setPaso(null)
+      if (r.password_temporal) setTemporal(r.password_temporal)
+      else await alTerminar()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setTrabajando(false)
+    }
+  }
+
+  if (temporal) {
+    return (
+      <div className="sol-form" style={{ margin: '4px 0' }}>
+        <strong>Contraseña temporal de {u.nombre}</strong>
+        <p style={{ fontFamily: 'monospace', fontSize: '1.2rem', userSelect: 'all' }}>{temporal}</p>
+        <p className="sol-ayuda">Entrégasela en persona. Solo se muestra esta vez; al entrar tendrá que crear una nueva.</p>
+        <button type="button" className="sol-btn" onClick={async () => { setTemporal(''); await alTerminar() }}>Listo</button>
+      </div>
+    )
+  }
+
+  if (paso) {
+    const texto = paso === 'desactivar'
+      ? `¿Desactivar a ${u.nombre}? No podrá entrar ni marcar. Su historial se conserva.`
+      : `¿Restablecer la contraseña de ${u.nombre}? La actual dejará de servir.`
+    return (
+      <div>
+        <p className="sol-ayuda">{texto}</p>
+        <div className="sol-acciones">
+          <button type="button" className="sol-btn peligro" disabled={trabajando} onClick={() => ejecutar(paso === 'desactivar' ? 'desactivar' : 'restablecer-password')}>Sí, continuar</button>
+          <button type="button" className="sol-btn linea" disabled={trabajando} onClick={() => setPaso(null)}>No</button>
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+    )
+  }
+
+  return (
+    <div className="sol-acciones">
+      {u.estado === 'activo' && u.rol === 'empleado' && (
+        <>
+          <button type="button" className="sol-btn linea" onClick={() => setPaso('restablecer')}>Restablecer contraseña</button>
+          <button type="button" className="sol-btn linea" onClick={() => setPaso('desactivar')}>Desactivar</button>
+        </>
+      )}
+      {u.estado === 'inactivo' && u.rol === 'empleado' && u.aprobado_en && (
+        <button type="button" className="sol-btn linea" disabled={trabajando} onClick={() => ejecutar('reactivar')}>Reactivar</button>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  )
+}
+
 export default function Empleados({ filtros }) {
   const [lista, setLista] = useState(null)
   const [turnos, setTurnos] = useState([])
@@ -126,6 +191,7 @@ export default function Empleados({ filtros }) {
                       {esEmpleado && (
                         <button type="button" className="sol-btn linea" onClick={() => setEditando(u.id)}>Cambiar turno</button>
                       )}
+                      <AccionesCuenta u={u} alTerminar={cargar} />
                     </td>
                   </tr>
                 )

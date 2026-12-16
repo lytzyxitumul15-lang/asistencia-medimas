@@ -9,6 +9,14 @@ const ORDEN_ESTADOS = [
   'ausente', 'incompleto', 'en_curso', 'permiso', 'vacaciones', 'comision', 'descanso', 'asueto',
 ]
 
+const metros = (v) => `${Math.round(v)} m`
+function textoDistancia(j) {
+  const partes = []
+  if (j.distancia_entrada != null) partes.push(`E ${metros(j.distancia_entrada)}`)
+  if (j.distancia_salida != null) partes.push(`S ${metros(j.distancia_salida)}`)
+  return partes.length ? partes.join(' · ') : '—'
+}
+
 export default function Jornadas({ filtros, vista, setVista, rango }) {
   const [estado, setEstado] = useState('')
   const [datos, setDatos] = useState(null)
@@ -44,6 +52,11 @@ export default function Jornadas({ filtros, vista, setVista, rango }) {
         {datos && <span className="suave pequeno-texto">{datos.total} jornadas</span>}
       </div>
 
+      {datos && datos.jornadas.some((j) => j.distancia_entrada != null || j.distancia_salida != null) && (
+        <p className="suave pequeno-texto">
+          Distancia a la sede al entrar (E) y al salir (S). En naranja: marcó a 80 % o más del límite permitido.
+        </p>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       {!datos && !error && <p className="suave">Cargando…</p>}
       {datos && datos.jornadas.length === 0 && (
@@ -55,7 +68,7 @@ export default function Jornadas({ filtros, vista, setVista, rango }) {
             <thead>
               <tr>
                 <th>Fecha</th><th>Empleado</th><th>Estado</th><th>Entrada</th>
-                <th>Salida</th><th>Retraso</th><th>Fuera</th><th>Trabajado</th>
+                <th>Salida</th><th>Retraso</th><th>Fuera</th><th>Trabajado</th><th>Distancia</th>
               </tr>
             </thead>
             <tbody>
@@ -71,6 +84,9 @@ export default function Jornadas({ filtros, vista, setVista, rango }) {
                     <td>{j.minutos_retraso ? `${j.minutos_retraso} min` : '—'}</td>
                     <td>{j.minutos_fuera ? `${j.minutos_fuera} min` : '—'}</td>
                     <td>{j.minutos_trabajados != null ? duracion(j.minutos_trabajados) : '—'}</td>
+                    <td className="ajusta" title={j.radio_m ? `Límite de la sede: ${j.radio_m} m` : undefined} style={j.cerca_del_borde ? { color: '#9a5b00', fontWeight: 600 } : undefined}>
+                      {textoDistancia(j)}
+                    </td>
                   </tr>
                 )
               })}

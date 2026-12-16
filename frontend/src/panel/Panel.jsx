@@ -9,6 +9,8 @@ import Empleados from './Empleados'
 import Cuentas from './Cuentas'
 import Auditoria from './Auditoria'
 import Calendario from './Calendario'
+import Ajustes from './Ajustes'
+import CambiarPassword from '../pantallas/CambiarPassword'
 import Permisos from './Permisos'
 import './panel.css'
 
@@ -20,10 +22,11 @@ const MENU = [
   { id: 'permisos', texto: 'Permisos', icono: '▤' },
   { id: 'calendario', texto: 'Calendario', icono: '▥' },
   { id: 'auditoria', texto: 'Auditoría', icono: '⛨' },
+  { id: 'ajustes', texto: 'Ajustes', icono: '⚙' },
 ]
 
 export default function Panel() {
-  const { usuario, salir } = useAuth()
+  const { usuario, salir, refrescar } = useAuth()
   const [seccion, setSeccion] = useState('resumen')
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [filtros, setFiltros] = useState(null)
@@ -59,6 +62,8 @@ export default function Panel() {
   else if (seccion === 'empleados') contenido = <Empleados filtros={filtros} />
   else if (seccion === 'cuentas') contenido = <Cuentas filtros={filtros} alCambiar={() => { cargarAhora(); api('/api/panel/filtros').then(setFiltros).catch(() => {}) }} />
   else if (seccion === 'auditoria') contenido = <Auditoria />
+  else if (seccion === 'ajustes') contenido = <Ajustes />
+  else if (seccion === 'password') contenido = <CambiarPassword alCancelar={() => irA('resumen')} alTerminar={async () => { await refrescar(); irA('resumen') }} />
   else if (seccion === 'permisos') contenido = <Permisos filtros={filtros} alCambiar={cargarAhora} />
   else contenido = <Calendario alCambiar={cargarAhora} />
 
@@ -91,6 +96,8 @@ export default function Panel() {
           <span className="avatar chico claro">{iniciales(usuario.nombre)}</span>
           <div>
             <div className="nombre">{usuario.nombre}</div>
+            <button type="button" className="enlace-claro" onClick={() => irA('password')}>Mi contraseña</button>
+            {' · '}
             <button type="button" className="enlace-claro" onClick={salir}>Cerrar sesión</button>
           </div>
         </div>

@@ -11,6 +11,7 @@ const {
   hoyGuatemala, inicioDiaGuatemala, diaSemanaGuatemala, OFFSET_GT_MS,
 } = require('../services/fechas');
 const { resolverRango } = require('../services/rango');
+const { distanciasPorDia } = require('../services/distancias');
 
 const router = express.Router();
 router.use(requireAuth, requireActivo, requireRol('admin'));
@@ -338,6 +339,7 @@ const COLUMNAS = [
   ['Fecha', 14], ['Empleado', 28], ['Correo', 32], ['Estado', 18], ['Entrada', 10],
   ['Salida', 10], ['Retraso (min)', 14], ['Salida anticipada (min)', 22],
   ['Fuera (min)', 12], ['Comisión (min)', 15], ['Trabajado (min)', 16], ['Jornada cerrada', 16],
+  ['Distancia entrada (m)', 20], ['Distancia salida (m)', 20],
 ];
 
 const SEP_CSV = ';';
@@ -364,10 +366,13 @@ router.get('/exportar', async (req, res) => {
     attributes: [
       'fecha', 'estado', 'hora_entrada', 'hora_salida', 'minutos_retraso',
       'minutos_salida_anticipada', 'minutos_fuera', 'minutos_comision', 'minutos_trabajados', 'cerrada',
+      'usuario_id',
     ],
     order: [['fecha', 'ASC'], [Usuario, 'nombre', 'ASC']],
     limit: 20000,
   });
+  const dist = await distanciasPorDia([...new Set(filas.map((j) => j.usuario_id))], r.desde, r.hasta);
+  const redondeo = (v) => (v == null ? '' : Math.round(v));
 
   const datos = filas.map((j) => [
     j.fecha,
@@ -382,6 +387,8 @@ router.get('/exportar', async (req, res) => {
     j.minutos_comision,
     j.minutos_trabajados ?? '',
     j.cerrada ? 'Sí' : 'No',
+    redondeo((dist.get(`${j.usuario_id}|${j.fecha}`) || {}).entrada),
+    redondeo((dist.get(`${j.usuario_id}|${j.fecha}`) || {}).salida),
   ]);
 
   // Queda constancia en la bitácora de quién descargó qué

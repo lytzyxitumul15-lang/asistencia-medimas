@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { iniciales } from '../formato'
 import '../solicitudes/solicitudes.css'
@@ -182,15 +182,6 @@ export default function Empleados({ filtros }) {
       <div className="encabezado"><div><h1>Empleados</h1><p className="suave">Cuentas de la empresa y su turno actual</p></div></div>
       {error && <p className="error" role="alert">{error}</p>}
       {!lista && !error && <p className="suave">Cargando…</p>}
-      {editando && lista && (
-        <CambiarTurno
-          u={lista.find((x) => x.id === editando)}
-          turnos={turnos}
-          hoy={hoy}
-          alCancelar={() => setEditando(null)}
-          alTerminar={async () => { setEditando(null); await cargar() }}
-        />
-      )}
       {lista && (
         <div className="tabla-envoltura">
           <table className="tabla">
@@ -200,7 +191,8 @@ export default function Empleados({ filtros }) {
                 const est = ESTADO[u.estado] || { texto: u.estado, clase: 'curso' }
                 const esEmpleado = u.rol === 'empleado' && u.estado === 'activo'
                 return (
-                  <tr key={u.id}>
+                  <Fragment key={u.id}>
+                  <tr>
                     <td><span className="persona-fila"><span className="avatar chico gris">{iniciales(u.nombre)}</span>{u.nombre}</span></td>
                     <td>{u.email}</td>
                     <td>{u.rol === 'admin' ? 'Administrador' : 'Empleado'}</td>
@@ -211,6 +203,20 @@ export default function Empleados({ filtros }) {
                       <AccionesCuenta u={u} alTerminar={cargar} alCambiarTurno={() => setEditando(u.id)} />
                     </td>
                   </tr>
+                  {editando === u.id && (
+                    <tr>
+                      <td colSpan={7}>
+                        <CambiarTurno
+                          u={u}
+                          turnos={turnos}
+                          hoy={hoy}
+                          alCancelar={() => setEditando(null)}
+                          alTerminar={async () => { setEditando(null); await cargar() }}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 )
               })}
             </tbody>

@@ -13,7 +13,10 @@ function configurado() {
 async function enviarCorreo({ para, asunto, texto }) {
   if (!configurado()) return { enviado: false, motivo: 'sin_configurar' };
   const destinos = (para || []).filter((p) => p && p.email);
-  if (!destinos.length) return { enviado: false, motivo: 'sin_destinatarios' };
+  if (!destinos.length) {
+    console.log('[correo] omitido: no hay destinatarios (¿hay un administrador activo?)');
+    return { enviado: false, motivo: 'sin_destinatarios' };
+  }
   try {
     const res = await fetch(URL_BREVO, {
       method: 'POST',
@@ -34,6 +37,7 @@ async function enviarCorreo({ para, asunto, texto }) {
       console.error(`[correo] Brevo respondió ${res.status}`);
       return { enviado: false, motivo: `http_${res.status}` };
     }
+    console.log(`[correo] enviado: "${asunto}" a ${destinos.length} destinatario(s)`);
     return { enviado: true };
   } catch (e) {
     console.error(`[correo] no se pudo enviar: ${e.name}`);

@@ -16,7 +16,10 @@ const enlace = () => (process.env.APP_URL ? `\n\nEntra al sistema: ${process.env
 const pie = '\n\nMedi+Más Asistencia';
 
 function segundoPlano(fn) {
-  if (!configurado()) return;
+  if (!configurado()) {
+    console.log('[avisos] omitido: falta BREVO_API_KEY o CORREO_REMITENTE en este servidor');
+    return;
+  }
   setImmediate(() => {
     Promise.resolve()
       .then(fn)
@@ -27,7 +30,9 @@ function segundoPlano(fn) {
 // Interruptor del administrador (Ajustes): sin activarlo no se envía ningún correo
 async function habilitado(empresa_id) {
   const e = await Empresa.findByPk(empresa_id, { attributes: ['configuracion'] });
-  return Boolean(e && e.configuracion && e.configuracion.avisos_correo === true);
+  const activo = Boolean(e && e.configuracion && e.configuracion.avisos_correo === true);
+  if (!activo) console.log('[avisos] omitido: los avisos por correo están desactivados en Ajustes');
+  return activo;
 }
 
 async function admins(empresa_id) {

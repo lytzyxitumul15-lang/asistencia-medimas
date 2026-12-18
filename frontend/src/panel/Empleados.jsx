@@ -38,12 +38,12 @@ function CambiarTurno({ u, turnos, hoy, alTerminar, alCancelar }) {
   const disponibles = turnos.filter((t) => !t.sede_id || t.sede_id === u.sede_id)
 
   return (
-    <div className="sol-form" style={{ margin: '8px 0' }}>
+    <div className="sol-form turno-form">
       <strong>Cambiar turno de {u.nombre}</strong>
       <p className="sol-ayuda">
         Aplica desde la fecha que elijas y el turno anterior termina el día antes. Los días ya cerrados conservan su turno.
       </p>
-      <div className="sol-fila">
+      <div className="sol-fila turno-fila">
         <div>
           <label htmlFor={`t-${u.id}`}>Turno nuevo</label>
           <select id={`t-${u.id}`} value={turnoId} onChange={(e) => setTurnoId(e.target.value)}>
@@ -154,11 +154,78 @@ function AccionesCuenta({ u, alTerminar, alCambiarTurno }) {
   )
 }
 
+const DIAS_FORM = [[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie'], [6, 'Sáb'], [7, 'Dom']]
+
+// Crear un turno nuevo: días, horas y tolerancia. El nombre se arma solo.
+function NuevoTurno({ alTerminar, alCancelar }) {
+  const [dias, setDias] = useState([1, 2, 3, 4, 5])
+  const [entrada, setEntrada] = useState('08:00')
+  const [salida, setSalida] = useState('17:00')
+  const [tolerancia, setTolerancia] = useState(10)
+  const [trabajando, setTrabajando] = useState(false)
+  const [error, setError] = useState('')
+
+  const alternar = (n) => setDias(dias.includes(n) ? dias.filter((d) => d !== n) : [...dias, n])
+
+  async function guardar() {
+    if (!dias.length) return setError('Elige al menos un día')
+    if (salida <= entrada) return setError('La hora de salida debe ser posterior a la de entrada')
+    setTrabajando(true)
+    setError('')
+    try {
+      await api('/api/admin/turnos', {
+        method: 'POST',
+        body: { dias_semana: dias, hora_entrada: entrada, hora_salida: salida, tolerancia_min: Number(tolerancia) },
+      })
+      await alTerminar()
+    } catch (e) {
+      setError(e.message)
+      setTrabajando(false)
+    }
+  }
+
+  return (
+    <div className="sol-form turno-form">
+      <strong>Nuevo turno</strong>
+      <p className="sol-ayuda">El nombre se arma solo con los días y las horas. Después lo asignas a cada empleado desde su menú ⋮ → Cambiar turno.</p>
+      <label>Días de trabajo</label>
+      <div className="turno-dias">
+        {DIAS_FORM.map(([n, t]) => (
+          <label key={n} className={`turno-dia${dias.includes(n) ? ' activo' : ''}`}>
+            <input type="checkbox" checked={dias.includes(n)} onChange={() => alternar(n)} />
+            {t}
+          </label>
+        ))}
+      </div>
+      <div className="sol-fila turno-fila tres">
+        <div>
+          <label htmlFor="nt-entrada">Entrada</label>
+          <input id="nt-entrada" type="time" value={entrada} onChange={(e) => setEntrada(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="nt-salida">Salida</label>
+          <input id="nt-salida" type="time" value={salida} onChange={(e) => setSalida(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="nt-tol">Tolerancia (min)</label>
+          <input id="nt-tol" type="number" min="0" max="60" value={tolerancia} onChange={(e) => setTolerancia(e.target.value)} />
+        </div>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="sol-acciones">
+        <button type="button" className="sol-btn" disabled={trabajando} onClick={guardar}>{trabajando ? 'Guardando…' : 'Crear turno'}</button>
+        <button type="button" className="sol-btn linea" disabled={trabajando} onClick={alCancelar}>Cancelar</button>
+      </div>
+    </div>
+  )
+}
+
 export default function Empleados({ filtros }) {
   const [lista, setLista] = useState(null)
   const [turnos, setTurnos] = useState([])
   const [hoy, setHoy] = useState(filtros.fecha)
   const [editando, setEditando] = useState(null)
+  const [nuevoTurno, setNuevoTurno] = useState(false)
   const [error, setError] = useState('')
 
   const cargar = useCallback(async () => {
@@ -179,7 +246,16 @@ export default function Empleados({ filtros }) {
 
   return (
     <>
-      <div className="encabezado"><div><h1>Empleados</h1><p className="suave">Cuentas de la empresa y su turno actual</p></div></div>
+      <div className="encabezado">
+        <div><h1>Empleados</h1><p className="suave">Cuentas de la empresa y su turno actual</p></div>
+        <button type="button" className="sol-btn linea" onClick={() => setNuevoTurno(!nuevoTurno)}>{nuevoTurno ? 'Cerrar' : 'Nuevo turno'}</button>
+      </div>
+      {nuevoTurno && (
+        <NuevoTurno
+          alCancelar={() => setNuevoTurno(false)}
+          alTerminar={async () => { setNuevoTurno(false); await cargar() }}
+        />
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       {!lista && !error && <p className="suave">Cargando…</p>}
       {lista && (

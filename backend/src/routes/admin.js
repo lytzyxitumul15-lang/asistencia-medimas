@@ -18,6 +18,7 @@ const { Op } = require('sequelize');
 const bcrypt = require('bcryptjs');
 const { generarTemporal } = require('../services/passwords');
 const avisos = require('../services/avisos');
+const { nombreDeTurno } = require('../services/nombreTurno');
 const { configurado: correoConfigurado } = require('../services/correo');
 
 const router = express.Router();
@@ -73,6 +74,44 @@ router.get('/turnos', async (req, res) => {
     hoy: hoyGuatemala(),
     turnos: turnos.map((t) => ({ ...t, hora_entrada: String(t.hora_entrada).slice(0, 5), hora_salida: String(t.hora_salida).slice(0, 5) })),
   });
+});
+
+const HORA = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const turnoNuevoSchema = z.object({
+  dias_semana: z.array(z.number().int().min(1).max(7)).min(1).max(7),
+  hora_entrada: HORA,
+  hora_salida: HORA,
+  tolerancia_min: z.number().int().min(0).max(60).default(10),
+});
+
+// Crear un turno nuevo (aplica a todas las sedes; el nombre se arma solo)
+router.post('/turnos', async (req, res) => {
+  const p = turnoNuevoSchema.safeParse(req.body ?? {});
+  if (!p.success) return res.status(400).json({ error: 'Revisa los datos: días, horas (HH:MM) y tolerancia de 0 a 60 minutos' });
+  const { hora_entrada, hora_salida, tolerancia_min } = p.data;
+  const dias = [...new Set(p.data.dias_semana)].sort((a, b) => a - b);
+  if (hora_salida <= hora_entrada) {
+    return res.status(422).json({ error: 'La hora de salida debe ser posterior a la de entrada' });
+  }
+  const empresa_id = req.user.empresa_id;
+  const nombre = nombreDeTurno(dias, hora_entrada, hora_salida);
+  const turno = await sequelize.transaction(async (t) => {
+    const existente = await Turno.findOne({ where: { empresa_id, nombre, activo: true }, transaction: t });
+    if (existente) throw new ErrorNegocio('turno_repetido', `Ya existe el turno "${nombre}"`, 409);
+    const nuevo = await Turno.create(
+      { empresa_id, sede_id: null, nombre, hora_entrada, hora_salida, dias_semana: dias, tolerancia_min, activo: true },
+      { transaction: t }
+    );
+    await registrarBitacora(
+      {
+        empresa_id, actor_id: req.user.id, accion: 'turno_creado', entidad: 'turno', entidad_id: nuevo.id,
+        detalle: { nombre, dias_semana: dias, hora_entrada, hora_salida, tolerancia_min }, ip: req.ip,
+      },
+      { transaction: t }
+    );
+    return nuevo;
+  });
+  res.status(201).json({ ok: true, turno: { id: turno.id, nombre } });
 });
 
 const cambioTurnoSchema = z.object({

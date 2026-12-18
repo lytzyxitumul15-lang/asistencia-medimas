@@ -175,3 +175,13 @@
 }
 .menu-fila-lista button:hover { background: #eef2f6; }
 .menu-fila-lista button.peligro { color: #a31515; }
+
+/* Formularios de turno (cambiar / nuevo) */
+.turno-form { max-width: 640px; margin: 8px 0 16px; }
+.turno-fila > div { display: flex; flex-direction: column; gap: 6px; }
+.turno-fila.tres { grid-template-columns: 1fr 1fr 1fr; }
+.turno-dias { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.turno-dia { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid #cfd8e3; border-radius: 999px; cursor: pointer; margin-top: 0 !important; }
+.turno-dia.activo { background: var(--azul, #002E52); color: #fff; border-color: var(--azul, #002E52); }
+.turno-dia input { width: auto !important; height: auto !important; margin: 0 !important; accent-color: #fff; }
+@media (max-width: 600px) { .turno-fila, .turno-fila.tres { grid-template-columns: 1fr; } }

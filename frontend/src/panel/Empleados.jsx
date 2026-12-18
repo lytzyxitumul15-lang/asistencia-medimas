@@ -121,7 +121,8 @@ function AccionesCuenta({ u, alTerminar, alCambiarTurno }) {
 
   const activo = u.estado === 'activo' && u.rol === 'empleado'
   const reactivable = u.estado === 'inactivo' && u.rol === 'empleado' && u.aprobado_en
-  if (!activo && !reactivable) return null
+  const rechazada = u.estado === 'inactivo' && u.rol === 'empleado' && !u.aprobado_en
+  if (!activo && !reactivable && !rechazada) return null
 
   const elegir = (fn) => () => { setAbierto(false); fn() }
   return (
@@ -146,6 +147,9 @@ function AccionesCuenta({ u, alTerminar, alCambiarTurno }) {
           )}
           {reactivable && (
             <li><button type="button" disabled={trabajando} onClick={elegir(() => ejecutar('reactivar'))}>Reactivar</button></li>
+          )}
+          {rechazada && (
+            <li><button type="button" disabled={trabajando} onClick={elegir(() => ejecutar('reconsiderar'))}>Volver a pendiente</button></li>
           )}
         </ul>
       )}

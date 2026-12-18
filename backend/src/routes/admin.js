@@ -382,6 +382,33 @@ router.post('/usuarios/:id/desactivar', (req, res) =>
   })
 );
 
+// Una cuenta rechazada (nunca aprobada) vuelve a la lista de pendientes, por si se rechazó por error
+router.post('/usuarios/:id/reconsiderar', async (req, res) => {
+  const id = idSchema.safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ error: 'Identificador inválido' });
+  const admin = req.user;
+  await sequelize.transaction(async (t) => {
+    const u = await Usuario.findOne({
+      where: { id: id.data, empresa_id: admin.empresa_id },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!u) throw new ErrorNegocio('usuario_inexistente', 'No existe ese usuario', 404);
+    if (u.rol !== 'empleado' || u.estado !== 'inactivo' || u.aprobado_en) {
+      throw new ErrorNegocio('estado_invalido', 'Solo se puede hacer con cuentas rechazadas', 409);
+    }
+    await u.update({ estado: 'pendiente' }, { transaction: t });
+    await registrarBitacora(
+      {
+        empresa_id: admin.empresa_id, actor_id: admin.id, accion: 'usuario_reconsiderado',
+        entidad: 'usuario', entidad_id: u.id, detalle: {}, ip: req.ip,
+      },
+      { transaction: t }
+    );
+  });
+  res.json({ ok: true });
+});
+
 router.post('/usuarios/:id/reactivar', (req, res) =>
   cambiarEstadoEmpleado(req, res, {
     desde: 'inactivo', hacia: 'activo', accion: 'usuario_reactivado',

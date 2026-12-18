@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../auth'
+import Registro from './Registro'
 
 const MENSAJES_ESTADO = {
   401: 'Correo o contraseña incorrectos',
@@ -12,6 +13,7 @@ export default function Login() {
   const [ver, setVer] = useState(false)
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [registrando, setRegistrando] = useState(false)
 
   async function enviar(e) {
     e.preventDefault()
@@ -25,6 +27,8 @@ export default function Login() {
       setEnviando(false)
     }
   }
+
+  if (registrando) return <Registro alVolver={() => setRegistrando(false)} />
 
   return (
     <main className="pantalla">
@@ -65,7 +69,7 @@ export default function Login() {
         </button>
 
         <p className="suave centro">
-          ¿Aún no tienes cuenta? <span className="enlace">Solicita tu acceso</span>
+          ¿Aún no tienes cuenta? <button type="button" className="enlace-boton" onClick={() => setRegistrando(true)}>Solicita tu acceso</button>
         </p>
         <p className="nota">
           Tu ubicación solo se lee en el momento de marcar, dentro de tu horario laboral.

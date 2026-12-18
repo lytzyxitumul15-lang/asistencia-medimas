@@ -70,7 +70,8 @@ function CambiarTurno({ u, turnos, hoy, alTerminar, alCancelar }) {
 }
 
 // Acciones de cuenta: desactivar, reactivar y restablecer contraseña (cada una pide confirmación)
-function AccionesCuenta({ u, alTerminar }) {
+function AccionesCuenta({ u, alTerminar, alCambiarTurno }) {
+  const [abierto, setAbierto] = useState(false)
   const [paso, setPaso] = useState(null) // 'desactivar' | 'restablecer'
   const [trabajando, setTrabajando] = useState(false)
   const [error, setError] = useState('')
@@ -118,16 +119,35 @@ function AccionesCuenta({ u, alTerminar }) {
     )
   }
 
+  const activo = u.estado === 'activo' && u.rol === 'empleado'
+  const reactivable = u.estado === 'inactivo' && u.rol === 'empleado' && u.aprobado_en
+  if (!activo && !reactivable) return null
+
+  const elegir = (fn) => () => { setAbierto(false); fn() }
   return (
-    <div className="sol-acciones">
-      {u.estado === 'activo' && u.rol === 'empleado' && (
-        <>
-          <button type="button" className="sol-btn linea" onClick={() => setPaso('restablecer')}>Restablecer contraseña</button>
-          <button type="button" className="sol-btn linea" onClick={() => setPaso('desactivar')}>Desactivar</button>
-        </>
-      )}
-      {u.estado === 'inactivo' && u.rol === 'empleado' && u.aprobado_en && (
-        <button type="button" className="sol-btn linea" disabled={trabajando} onClick={() => ejecutar('reactivar')}>Reactivar</button>
+    <div className="menu-fila">
+      <button
+        type="button"
+        className="menu-fila-boton"
+        aria-label={`Acciones de ${u.nombre}`}
+        aria-expanded={abierto}
+        onClick={() => setAbierto(!abierto)}
+      >
+        ⋮
+      </button>
+      {abierto && (
+        <ul className="menu-fila-lista">
+          {activo && (
+            <>
+              <li><button type="button" onClick={elegir(alCambiarTurno)}>Cambiar turno</button></li>
+              <li><button type="button" onClick={elegir(() => setPaso('restablecer'))}>Restablecer contraseña</button></li>
+              <li><button type="button" className="peligro" onClick={elegir(() => setPaso('desactivar'))}>Desactivar</button></li>
+            </>
+          )}
+          {reactivable && (
+            <li><button type="button" disabled={trabajando} onClick={elegir(() => ejecutar('reactivar'))}>Reactivar</button></li>
+          )}
+        </ul>
       )}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
@@ -188,10 +208,7 @@ export default function Empleados({ filtros }) {
                     <td className="ajusta">{u.turno ? u.turno.nombre : (esEmpleado ? 'Sin turno' : '—')}</td>
                     <td><span className={`etiqueta ${est.clase}`}>{est.texto}</span></td>
                     <td>
-                      {esEmpleado && (
-                        <button type="button" className="sol-btn linea" onClick={() => setEditando(u.id)}>Cambiar turno</button>
-                      )}
-                      <AccionesCuenta u={u} alTerminar={cargar} />
+                      <AccionesCuenta u={u} alTerminar={cargar} alCambiarTurno={() => setEditando(u.id)} />
                     </td>
                   </tr>
                 )

@@ -9,13 +9,9 @@ const ORDEN_ESTADOS = [
   'ausente', 'incompleto', 'en_curso', 'permiso', 'vacaciones', 'comision', 'descanso', 'asueto',
 ]
 
-const metros = (v) => `${Math.round(v)} m`
-function textoDistancia(j) {
-  const partes = []
-  if (j.distancia_entrada != null) partes.push(`E ${metros(j.distancia_entrada)}`)
-  if (j.distancia_salida != null) partes.push(`S ${metros(j.distancia_salida)}`)
-  return partes.length ? partes.join(' · ') : '—'
-}
+const textoDist = (v) => (v == null ? '—' : `${Math.round(v)} m`)
+// Naranja si marcó a 80 % o más del límite permitido
+const estiloDist = (v, radio) => (v != null && radio && v >= radio * 0.8 ? { color: '#9a5b00', fontWeight: 600 } : undefined)
 
 export default function Jornadas({ filtros, vista, setVista, rango }) {
   const [estado, setEstado] = useState('')
@@ -54,7 +50,7 @@ export default function Jornadas({ filtros, vista, setVista, rango }) {
 
       {datos && datos.jornadas.some((j) => j.distancia_entrada != null || j.distancia_salida != null) && (
         <p className="suave pequeno-texto">
-          Distancia a la sede al entrar (E) y al salir (S). En naranja: marcó a 80 % o más del límite permitido.
+          Distancia entre el teléfono y la sede al marcar. {datos.jornadas.find((j) => j.radio_m)?.radio_m ? `El límite para marcar es ${datos.jornadas.find((j) => j.radio_m).radio_m} m. ` : ''}En naranja: marcó pegado al límite (80 % o más).
         </p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
@@ -68,7 +64,7 @@ export default function Jornadas({ filtros, vista, setVista, rango }) {
             <thead>
               <tr>
                 <th>Fecha</th><th>Empleado</th><th>Estado</th><th>Entrada</th>
-                <th>Salida</th><th>Retraso</th><th>Fuera</th><th>Trabajado</th><th>Distancia</th>
+                <th>Salida</th><th>Retraso</th><th>Fuera</th><th>Trabajado</th><th title="Metros entre el teléfono y la sede al marcar la entrada">Dist. entrada</th><th title="Metros entre el teléfono y la sede al marcar la salida">Dist. salida</th>
               </tr>
             </thead>
             <tbody>
@@ -84,9 +80,8 @@ export default function Jornadas({ filtros, vista, setVista, rango }) {
                     <td>{j.minutos_retraso ? `${j.minutos_retraso} min` : '—'}</td>
                     <td>{j.minutos_fuera ? `${j.minutos_fuera} min` : '—'}</td>
                     <td>{j.minutos_trabajados != null ? duracion(j.minutos_trabajados) : '—'}</td>
-                    <td className="ajusta" title={j.radio_m ? `Límite de la sede: ${j.radio_m} m` : undefined} style={j.cerca_del_borde ? { color: '#9a5b00', fontWeight: 600 } : undefined}>
-                      {textoDistancia(j)}
-                    </td>
+                    <td className="ajusta" style={estiloDist(j.distancia_entrada, j.radio_m)}>{textoDist(j.distancia_entrada)}</td>
+                    <td className="ajusta" style={estiloDist(j.distancia_salida, j.radio_m)}>{textoDist(j.distancia_salida)}</td>
                   </tr>
                 )
               })}
